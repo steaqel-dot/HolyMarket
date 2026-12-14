@@ -180,9 +180,15 @@ export function toDetail(
   const state = String(item.item_state ?? "");
   if (state && state !== "active") unavailableReason = "Лот уже продан или снят с продажи";
   else if (raw.canBuyItem === false) {
-    unavailableReason = typeof raw.cannotBuyItemError === "string" && raw.cannotBuyItemError
-      ? String(raw.cannotBuyItemError)
-      : "Покупка этого лота сейчас недоступна";
+    // LZT explains why *our* LZT account cannot buy (e.g. not enough money on
+    // the marketplace's LZT balance). That is internal: never show it to the
+    // buyer as is, and never pass LZT's HTML through.
+    const why = typeof raw.cannotBuyItemError === "string"
+      ? raw.cannotBuyItemError.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()
+      : "";
+    unavailableReason = !why || /средств|balance|money|funds/i.test(why)
+      ? "Покупка временно недоступна, попробуйте позже"
+      : why.slice(0, 200);
   }
 
   const seller = item.seller && typeof item.seller === "object"
