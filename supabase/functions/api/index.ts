@@ -10,6 +10,7 @@ import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
 import { rpc } from "./lib/db.ts";
 import { getRates } from "./lib/fx.ts";
+import { lztDiagnose } from "./lib/lzt.ts";
 
 function routePath(url: URL): string {
   // Supabase passes /api/... (or /functions/v1/api/... locally).
@@ -98,6 +99,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
       if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
+      if (path === "/admin/lzt/diagnose" && m === "POST") return json(req, await lztDiagnose());
       if (path === "/admin/lzt" && m === "GET") return json(req, await admin.lztBalance());
       if (path === "/admin/lzt/deposit-url" && m === "PUT") return json(req, await admin.setLztDepositUrl(req, user));
       if (path === "/admin/lzt/currency" && m === "PUT") return json(req, await admin.setLztCurrency(req));

@@ -207,6 +207,41 @@ export async function lzt<T = Record<string, unknown>>(path: string, opts: Reque
   return data as T;
 }
 
+// ------------------------------------------------------- diagnostics
+
+/**
+ * Times two raw requests to LZT from this function's network: one with a
+ * wrong token (reaches LZT's application, answers 401 at once if LZT is up)
+ * and one with ours. Tells "LZT/network down" apart from "our token hangs".
+ * Bypasses the breaker and the rate limiter; never logs the token.
+ */
+export async function lztDiagnose() {
+  const probe = async (label: string, token: string) => {
+    const t0 = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20_000);
+    try {
+      const res = await fetch(`${BASE}/me`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      const text = await res.text();
+      let detail = "";
+      try {
+        const j = JSON.parse(text);
+        detail = Array.isArray(j.errors) ? String(j.errors[0]).slice(0, 160) : j.user ? "профиль получен" : "";
+      } catch { detail = text.slice(0, 80).replace(/\s+/g, " "); }
+      return { label, ok: res.ok, status: res.status, ms: Date.now() - t0, detail };
+    } catch (e) {
+      return { label, ok: false, status: null, ms: Date.now() - t0, detail: (e as Error).name === "AbortError" ? "нет ответа 20 секунд" : (e as Error).message.slice(0, 160) };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const token = Deno.env.get("LZT_API_TOKEN") ?? "";
+  const results = [await probe("Без токена магазина", "invalid-token"), token ? await probe("С токеном магазина", token) : { label: "С токеном магазина", ok: false, status: null, ms: 0, detail: "LZT_API_TOKEN не задан" }];
+  console.log("lzt diagnose", JSON.stringify(results));
+  if (results[1].ok) await resetBreaker();
+  return { base: BASE, results };
+}
+
 // ------------------------------------------------------------ cache
 
 interface CacheRow { payload: unknown; expires_at: string }

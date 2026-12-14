@@ -120,6 +120,8 @@ function LztBalance() {
   const [refreshing, setRefreshing] = useState(false);
   const [opened, setOpened] = useState(false);
   const [editUrl, setEditUrl] = useState<string | null>(null);
+  const [diag, setDiag] = useState<{ results: { label: string; ok: boolean; status: number | null; ms: number; detail: string }[] } | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try { await reload(); } finally { setRefreshing(false); }
@@ -176,6 +178,24 @@ function LztBalance() {
           «Довнести» — сколько не хватает на LZT, чтобы покрыть все балансы покупателей. LZT.Market не даёт пополнять
           баланс через API, поэтому оплата проходит на его сайте; магазин только показывает баланс и открывает страницу пополнения.
         </p>
+      </section>
+      <section className="band">
+        <h2>Связь с LZT.Market</h2>
+        <p className="small muted">Сервер магазина обращается к LZT из-за рубежа, VPN покупателям и вам для работы магазина не нужен. Проверка покажет, отвечает ли LZT серверу.</p>
+        {diag && (
+          <dl className="specs">
+            {diag.results.map((r) => (
+              <div key={r.label}><dt>{r.label}</dt><dd className={r.ok || r.status === 401 && r.label.startsWith("Без") ? "" : "neg"}>
+                {r.status ?? "—"} · {(r.ms / 1000).toFixed(1)} с{r.detail ? ` · ${r.detail}` : ""}
+              </dd></div>
+            ))}
+          </dl>
+        )}
+        <button className="btn ghost" disabled={diagBusy} onClick={async () => {
+          setDiagBusy(true);
+          try { setDiag(await api("/admin/lzt/diagnose", { method: "POST" })); }
+          catch (e) { toast((e as ApiError).message, "err"); } finally { setDiagBusy(false); }
+        }}>{diagBusy ? "Проверяем… до 40 секунд" : "Проверить связь с LZT"}</button>
       </section>
       <section className="band">
         {editUrl === null ? (
