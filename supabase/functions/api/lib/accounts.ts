@@ -7,7 +7,8 @@ import { HttpError, intParam, readJson } from "./http.ts";
 import { asHttp, cached, LztError, lzt } from "./lzt.ts";
 import { ALLOWED_ORIGINS, type Credentials, extractCredentials, type LztItem, toDetail, toListItem } from "./mapper.ts";
 import { maxCostForPrice, minCostForPrice } from "./pricing.ts";
-import { advanceOrder, isHidden, pricingRule, purchase } from "./purchase.ts";
+import { advanceOrder, isHidden, priceCtx, purchase } from "./purchase.ts";
+import { usdToRub } from "./fx.ts";
 import type { AppUser } from "./auth.ts";
 
 export function meta() {
@@ -44,7 +45,8 @@ export async function search(url: URL) {
   const sp = url.searchParams;
   const cat = CATEGORY_BY_SLUG.get(sp.get("category") ?? "");
   if (!cat) throw new HttpError(400, "bad_category", "Неизвестная категория");
-  const rule = await pricingRule();
+  const ctx = await priceCtx();
+  const rule = ctx.rule;
 
   const q = new URLSearchParams();
   const page = intParam(sp.get("page"), { min: 1, max: 500 }) ?? 1;
@@ -56,14 +58,22 @@ export async function search(url: URL) {
   const title = (sp.get("q") ?? "").trim().slice(0, 100);
   if (title) q.set("title", title);
 
-  // User price filter is in our prices; translate to LZT cost.
-  const pmin = intParam(sp.get("pmin"), { min: 0, max: 100_000_000 });
-  const pmax = intParam(sp.get("pmax"), { min: 0, max: 100_000_000 });
-  if (pmin) q.set("pmin", String(Math.max(1, minCostForPrice(pmin, rule))));
+  // User price filter is in our USD prices; translate it to the LZT cost in
+  // RUB (the search runs with currency=rub). Bounds are widened by a rouble so
+  // rounding never drops a lot; the exact USD bound is re-checked below.
+  const usdParam = (v: string | null) => {
+    if (v == null || v === "") return undefined;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new HttpError(400, "bad_param", "Некорректная цена");
+    return Math.round(n * 100) / 100;
+  };
+  const pmin = usdParam(sp.get("pmin"));
+  const pmax = usdParam(sp.get("pmax"));
+  if (pmin) q.set("pmin", String(Math.max(1, Math.floor(usdToRub(minCostForPrice(pmin, rule), ctx.rates)) - 1)));
   if (pmax) {
     const c = maxCostForPrice(pmax, rule);
-    if (c < 1) return { items: [], page, hasNextPage: false, total: 0, stale: false };
-    q.set("pmax", String(c));
+    if (c <= 0) return { items: [], page, hasNextPage: false, total: 0, stale: false };
+    q.set("pmax", String(Math.ceil(usdToRub(c, ctx.rates)) + 1));
   }
 
   for (const id of (sp.get("games") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 10)) {
@@ -76,8 +86,10 @@ export async function search(url: URL) {
     if (f.type === "range") {
       const a = intParam(sp.get(`${f.id}_min`), { min: 0, max: 1_000_000_000 });
       const b = intParam(sp.get(`${f.id}_max`), { min: 0, max: 1_000_000_000 });
-      if (a !== undefined) q.set(f.min, String(a));
-      if (b !== undefined) q.set(f.max, String(b));
+      // Money ranges are typed in USD; LZT filters them in RUB.
+      const conv = (v: number, up: boolean) => (f.rub ? (up ? Math.ceil : Math.floor)(usdToRub(v, ctx.rates)) : v);
+      if (a !== undefined) q.set(f.min, String(conv(a, false)));
+      if (b !== undefined) q.set(f.max, String(conv(b, true)));
     } else if (f.type === "toggle" && sp.get(f.id) === "1") {
       q.set(f.param, f.value);
     }
@@ -103,7 +115,7 @@ export async function search(url: URL) {
 
   const items = raw
     .filter((i) => !hidden.has(Number(i.item_id)) && String(i.item_state ?? "active") === "active")
-    .map((i) => toListItem(i, rule, cat.slug))
+    .map((i) => toListItem(i, ctx, cat.slug))
     .filter((i): i is NonNullable<typeof i> => !!i)
     .filter((i) => (!pmin || i.price >= pmin) && (!pmax || i.price <= pmax));
 
@@ -120,7 +132,7 @@ export async function search(url: URL) {
 
 export async function item(id: number) {
   if (await isHidden(id)) throw new HttpError(404, "not_found", "Предложение недоступно");
-  const rule = await pricingRule();
+  const ctx = await priceCtx();
   let res;
   try {
     // Short cache so that the card shows near-live price/availability while
@@ -129,7 +141,7 @@ export async function item(id: number) {
   } catch (e) {
     asHttp(e);
   }
-  const detail = toDetail(res!.data as never, rule);
+  const detail = toDetail(res!.data as never, ctx);
   if (!detail) throw new HttpError(404, "not_found", "Предложение недоступно");
   return { item: detail, stale: res!.stale };
 }
@@ -312,7 +324,7 @@ export async function confirmationCode(req: Request, orderId: string, user: AppU
 
 export async function balanceHistory(user: AppUser) {
   const { data, error } = await db().from("balance_transactions")
-    .select("id,amount,balance_after,kind,comment,created_at")
+    .select("id,amount,balance_after,currency,kind,comment,created_at")
     .eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
   if (error) throw error;
   return { transactions: data };

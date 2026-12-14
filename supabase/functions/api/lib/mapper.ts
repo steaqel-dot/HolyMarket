@@ -2,6 +2,13 @@
 
 import { CATEGORY_BY_ID, CATEGORY_BY_SLUG, type CategorySpec, type FieldSpec } from "./categories.ts";
 import { type PricingRule, priceFor } from "./pricing.ts";
+import type { Rates } from "./fx.ts";
+
+/** Everything needed to price a lot: the markup rule and the RUB/USD rate. */
+export interface PriceCtx {
+  rule: PricingRule;
+  rates: Rates;
+}
 
 // deno-lint-ignore no-explicit-any
 export type LztItem = Record<string, any>;
@@ -35,7 +42,9 @@ function fmtDate(ts: unknown): string | null {
   return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Moscow" });
 }
 
-export function formatField(f: FieldSpec, v: unknown): string | null {
+const usdFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+export function formatField(f: FieldSpec, v: unknown, rates?: Rates): string | null {
   if (v === null || v === undefined || v === "") return null;
   switch (f.kind) {
     case "number": {
@@ -45,7 +54,9 @@ export function formatField(f: FieldSpec, v: unknown): string | null {
     case "rubles":
     case "money": {
       const n = Number(v);
-      return Number.isFinite(n) ? `${nf.format(Math.round(n))} ₽` : String(v);
+      if (!Number.isFinite(n)) return String(v);
+      // LZT reports these values in RUB; the shop shows money in USD only.
+      return rates ? usdFmt.format(n / rates.rubPerUsd) : null;
     }
     case "percent": {
       const n = Number(v);
@@ -64,7 +75,10 @@ export function formatField(f: FieldSpec, v: unknown): string | null {
   }
 }
 
-/** LZT cost in RUB, or null when the lot has no RUB price. */
+/**
+ * LZT cost in RUB (what fast-buy charges our RUB LZT account), or null when
+ * the lot has no RUB price.
+ */
 export function costRub(item: LztItem): number | null {
   const rub = Number(item.rub_price);
   if (Number.isFinite(rub) && rub > 0) return rub;
@@ -109,15 +123,21 @@ export interface ListItemDTO {
   image: string | null;
 }
 
-export function toListItem(item: LztItem, rule: PricingRule, fallbackSlug?: string): ListItemDTO | null {
-  const cost = costRub(item);
+/** LZT cost converted to USD (unrounded), or null without a RUB price. */
+export function costUsd(item: LztItem, rates: Rates): number | null {
+  const rub = costRub(item);
+  return rub == null ? null : rub / rates.rubPerUsd;
+}
+
+export function toListItem(item: LztItem, ctx: PriceCtx, fallbackSlug?: string): ListItemDTO | null {
+  const cost = costUsd(item, ctx.rates);
   if (cost == null || !originAllowed(item)) return null;
   const cat = categoryOf(item, fallbackSlug);
   const summary: { label: string; value: string }[] = [];
   for (const key of cat?.summary ?? []) {
     const f = cat!.fields.find((x) => x.key === key);
     if (!f) continue;
-    const v = formatField(f, item[key]);
+    const v = formatField(f, item[key], ctx.rates);
     if (v) summary.push({ label: f.label, value: v });
   }
   return {
@@ -126,7 +146,7 @@ export function toListItem(item: LztItem, rule: PricingRule, fallbackSlug?: stri
     category: cat?.slug ?? null,
     categoryTitle: cat?.title ?? null,
     mark: cat?.mark ?? "AC",
-    price: priceFor(cost, rule),
+    price: priceFor(cost, ctx.rule),
     publishedAt: Number(item.published_date) || null,
     views: Number.isFinite(Number(item.view_count)) ? Number(item.view_count) : null,
     guarantee: guaranteeOf(item),
@@ -150,16 +170,16 @@ export interface ItemDetailDTO extends ListItemDTO {
 
 export function toDetail(
   raw: { item?: LztItem; canBuyItem?: boolean; cannotBuyItemError?: unknown },
-  rule: PricingRule,
+  ctx: PriceCtx,
 ): ItemDetailDTO | null {
   const item = raw.item ?? (raw as LztItem);
-  const base = toListItem(item, rule);
+  const base = toListItem(item, ctx);
   if (!base) return null;
   const cat = categoryOf(item);
 
   const characteristics: { label: string; value: string }[] = [];
   for (const f of cat?.fields ?? []) {
-    const v = formatField(f, item[f.key]);
+    const v = formatField(f, item[f.key], ctx.rates);
     if (v) characteristics.push({ label: f.label, value: v });
   }
   const origin = ORIGIN_LABELS[String(item.item_origin)] ?? null;

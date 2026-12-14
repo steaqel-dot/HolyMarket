@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type Order } from "../api";
-import { dateTime, rub } from "../format";
+import { dateTime } from "../format";
+import { money } from "../money";
 import { openLink } from "../tg";
 import { Copy, Mark, Notice, toast } from "../ui/kit";
 
@@ -53,7 +54,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
         <div className="item-head">
           <p className="muted small">{order.categoryTitle} · лот #{order.itemId} · {dateTime(order.createdAt)}</p>
           <h1>{order.title}</h1>
-          <p><span className={`status ${order.status}`}>{order.statusLabel}</span> <span className="muted">· {rub(order.price)}</span></p>
+          <p><span className={`status ${order.status}`}>{order.statusLabel}</span> <span className="muted">· {money(order.price)}</span></p>
         </div>
       </div>
 
@@ -68,7 +69,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
       )}
 
       {order.status === "refunded" && (
-        <div className="band"><div className="alert">{order.error ?? "Покупка не состоялась"}. {rub(order.price)} возвращены на баланс.</div></div>
+        <div className="band"><div className="alert">{order.error ?? "Покупка не состоялась"}. {money(order.price)} возвращены на баланс.</div></div>
       )}
 
       {order.status === "completed" && (

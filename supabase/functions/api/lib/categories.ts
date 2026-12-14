@@ -12,7 +12,7 @@ export interface FieldSpec {
 }
 
 export type FilterSpec =
-  | { id: string; label: string; type: "range"; min: string; max: string; unit?: string }
+  | { id: string; label: string; type: "range"; min: string; max: string; unit?: string; rub?: boolean } // rub: LZT expects RUB, the buyer types USD
   | { id: string; label: string; type: "toggle"; param: string; value: string }
   | { id: string; label: string; type: "games" };
 
@@ -37,7 +37,7 @@ export const CATEGORIES: CategorySpec[] = [
       { id: "games", label: "Игры на аккаунте", type: "games" },
       { id: "level", label: "Уровень Steam", type: "range", min: "lmin", max: "lmax" },
       { id: "gcount", label: "Количество игр", type: "range", min: "gmin", max: "gmax" },
-      { id: "inv", label: "Инвентарь, ₽", type: "range", min: "inv_min", max: "inv_max" },
+      { id: "inv", label: "Инвентарь, $", type: "range", min: "inv_min", max: "inv_max", rub: true },
       { id: "novac", label: "Без VAC-банов", type: "toggle", param: "no_vac", value: "1" },
       { id: "mafile", label: "С .maFile", type: "toggle", param: "mafile", value: "yes" },
     ],

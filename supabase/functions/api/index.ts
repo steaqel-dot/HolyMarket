@@ -9,6 +9,7 @@ import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
 import { rpc } from "./lib/db.ts";
+import { getRates } from "./lib/fx.ts";
 
 function routePath(url: URL): string {
   // Supabase passes /api/... (or /functions/v1/api/... locally).
@@ -57,6 +58,11 @@ export async function handle(req: Request): Promise<Response> {
           photoUrl: user.photo_url, balance: user.balance, isAdmin: user.isAdmin,
         },
       });
+    }
+    if (path === "/rates" && m === "GET") {
+      // For showing amounts in Gram (TON). Accounting itself is in USD.
+      const r = await getRates();
+      return json(req, { tonUsd: r.tonUsd, fetchedAt: r.fetchedAt });
     }
     if (path === "/balance/history" && m === "GET") return json(req, await accounts.balanceHistory(user));
 

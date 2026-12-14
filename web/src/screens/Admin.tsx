@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
-import { dateTime, rub } from "../format";
+import { dateTime } from "../format";
+import { usd } from "../money";
 import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { confirmDialog } from "../tg";
 
@@ -49,7 +50,7 @@ function useLoad<T>(path: string | null) {
 // ------------------------------------------------------------ overview
 interface Stats { completed_count: number; revenue: number; cost: number; profit: number; refunded_count: number; in_progress_count: number }
 function Overview() {
-  const { data, error, reload } = useLoad<{ stats: Record<"day" | "month" | "all", Stats>; errors24h: number; lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean } | null; lztError: string | null; funds?: { owedRub: number; unmatchedPayments: number } }>("/admin/overview");
+  const { data, error, reload } = useLoad<{ stats: Record<"day" | "month" | "all", Stats>; errors24h: number; lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean; balanceUsd: number | null; holdUsd: number | null; rubPerUsd: number | null } | null; lztError: string | null; funds?: { owedUsd: number; unmatchedPayments: number } }>("/admin/overview");
   const [busy, setBusy] = useState(false);
   const [busyCur, setBusyCur] = useState(false);
   if (error) return <Notice title="Ошибка" text={error.message} action="Повторить" onAction={reload} />;
@@ -62,8 +63,8 @@ function Overview() {
           {periods.map(([label, s]) => (
             <div key={label} className="kpi">
               <span className="muted small">{label}</span>
-              <b>{rub(Number(s.profit))}</b>
-              <span className="small muted">прибыль · {s.completed_count} продаж · выручка {rub(Number(s.revenue))}</span>
+              <b>{usd(Number(s.profit))}</b>
+              <span className="small muted">прибыль · {s.completed_count} продаж · выручка {usd(Number(s.revenue))}</span>
             </div>
           ))}
         </div>
@@ -73,9 +74,10 @@ function Overview() {
         {data.lzt ? (
           <dl className="specs">
             <div><dt>Пользователь</dt><dd>{data.lzt.username}</dd></div>
-            <div><dt>Баланс</dt><dd>{data.lzt.balance} {data.lzt.currency.toUpperCase()}</dd></div>
-            <div><dt>В холде</dt><dd>{data.lzt.hold}</dd></div>
-            <div><dt>Валюта</dt><dd className={data.lzt.currencyOk ? "" : "neg"}>{data.lzt.currencyOk ? "RUB — ок" : `${data.lzt.currency.toUpperCase()} — покупки заблокированы`}</dd></div>
+            <div><dt>Баланс</dt><dd>{data.lzt.balanceUsd != null ? usd(data.lzt.balanceUsd) : "—"} <span className="muted small">{data.lzt.balance} {data.lzt.currency.toUpperCase()} на LZT</span></dd></div>
+            <div><dt>В холде</dt><dd>{data.lzt.holdUsd != null ? usd(data.lzt.holdUsd) : data.lzt.hold}</dd></div>
+            {data.lzt.rubPerUsd && <div><dt>Курс</dt><dd>{data.lzt.rubPerUsd.toFixed(2)} RUB за $1</dd></div>}
+            <div><dt>Валюта LZT</dt><dd className={data.lzt.currencyOk ? "" : "neg"}>{data.lzt.currencyOk ? "RUB — ок (LZT отдаёт цены лотов только в RUB, магазин пересчитывает в $)" : `${data.lzt.currency.toUpperCase()} — покупки заблокированы`}</dd></div>
           </dl>
         ) : <div className="alert">LZT.Market недоступен: {data.lztError}</div>}
         {data.lzt && !data.lzt.currencyOk && (
@@ -92,7 +94,7 @@ function Overview() {
           <div><dt>В обработке</dt><dd>{data.stats.all.in_progress_count}</dd></div>
           <div><dt>Возвратов (30 дней)</dt><dd>{data.stats.month.refunded_count}</dd></div>
           <div><dt>Ошибок API за 24 ч</dt><dd>{data.errors24h}</dd></div>
-          {data.funds && <div><dt>Должны покупателям</dt><dd>{rub(Number(data.funds.owedRub))}</dd></div>}
+          {data.funds && <div><dt>Должны покупателям</dt><dd>{usd(Number(data.funds.owedUsd))}</dd></div>}
           {data.funds && data.funds.unmatchedPayments > 0 && <div><dt>Неопознанных платежей</dt><dd className="neg">{data.funds.unmatchedPayments}</dd></div>}
         </dl>
         <button className="btn ghost" disabled={busy} onClick={async () => {
@@ -134,7 +136,7 @@ function OrdersAdmin() {
                   <span className="muted">{o.users?.username ? `@${o.users.username}` : o.users?.telegram_id} · {dateTime(o.created_at)}</span>
                 </div>
               </div>
-              <div className="row-price">{rub(Number(o.price_amount))}<span className={`small ${o.status === "completed" ? "pos" : "muted"}`}>+{rub(Number(o.profit_amount))}</span></div>
+              <div className="row-price">{usd(Number(o.price_amount))}<span className={`small ${o.status === "completed" ? "pos" : "muted"}`}>+{usd(Number(o.profit_amount))}</span></div>
             </button>
           ))}
           <Pager page={page} hasNext={data.hasNextPage} setPage={setPage} />
@@ -156,10 +158,10 @@ function OrderSheet({ id, onClose }: { id: string | null; onClose: () => void })
           <dl className="specs">
             <div><dt>Статус</dt><dd>{STATUSES[data.order.status]}</dd></div>
             <div><dt>Лот LZT</dt><dd>#{data.order.lzt_item_id}</dd></div>
-            <div><dt>Себестоимость</dt><dd>{rub(Number(data.order.cost_amount))}</dd></div>
-            <div><dt>Цена продажи</dt><dd>{rub(Number(data.order.price_amount))}</dd></div>
-            <div><dt>Прибыль</dt><dd className="pos">{rub(Number(data.order.profit_amount))}</dd></div>
-            <div><dt>Наценка</dt><dd>{data.order.pricing_rule?.markup_percent}% · {data.order.pricing_rule?.min_markup}–{data.order.pricing_rule?.max_markup} ₽</dd></div>
+            <div><dt>Себестоимость</dt><dd>{usd(Number(data.order.cost_amount))}</dd></div>
+            <div><dt>Цена продажи</dt><dd>{usd(Number(data.order.price_amount))}</dd></div>
+            <div><dt>Прибыль</dt><dd className="pos">{usd(Number(data.order.profit_amount))}</dd></div>
+            <div><dt>Наценка</dt><dd>{data.order.pricing_rule?.markup_percent}% · {usd(Number(data.order.pricing_rule?.min_markup ?? 0))}–{usd(Number(data.order.pricing_rule?.max_markup ?? 0))}</dd></div>
             <div><dt>Попыток</dt><dd>{data.order.attempts}</dd></div>
             {data.order.error_message && <div><dt>Причина</dt><dd>{data.order.error_message}</dd></div>}
           </dl>
@@ -221,7 +223,7 @@ function Pricing() {
   return (
     <section className="band">
       <p className="muted">Наценка = процент от цены LZT, но не меньше минимума и не больше максимума. Цена округляется вверх до рубля.</p>
-      {([["markup_percent", "Процент наценки, %"], ["min_markup", "Минимальная наценка, ₽"], ["max_markup", "Максимальная наценка, ₽"]] as const).map(([k, l]) => (
+      {([["markup_percent", "Процент наценки, %"], ["min_markup", "Минимальная наценка, $"], ["max_markup", "Максимальная наценка, $"]] as const).map(([k, l]) => (
         <label key={k} className="field" htmlFor={`p-${k}`}>
           <span>{l}</span>
           <input id={`p-${k}`} inputMode="decimal" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value.replace(",", ".").replace(/[^\d.]/g, "") })} />
@@ -229,7 +231,7 @@ function Pricing() {
       ))}
       <h3>Пример</h3>
       <dl className="specs">
-        {[50, 300, 1000, 5000, 30000].map((c) => <div key={c}><dt>Цена LZT {rub(c)}</dt><dd>{rub(priceOf(c))} <span className="pos small">+{rub(priceOf(c) - c)}</span></dd></div>)}
+        {[50, 300, 1000, 5000, 30000].map((c) => <div key={c}><dt>Цена LZT {usd(c)}</dt><dd>{usd(priceOf(c))} <span className="pos small">+{usd(priceOf(c) - c)}</span></dd></div>)}
       </dl>
       <button className="btn" disabled={busy} onClick={async () => {
         setBusy(true);
@@ -295,7 +297,7 @@ function Users() {
   useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 400); return () => clearTimeout(t); }, [q]);
   return (
     <section className="band">
-      <p className="muted">Ручная корректировка баланса. Пополнения через TON зачисляются автоматически (раздел «Платежи»). Каждая операция записывается в журнал.</p>
+      <p className="muted">Ручная корректировка баланса. Пополнения в Gram и USD₮ зачисляются автоматически (раздел «Платежи»). Каждая операция записывается в журнал.</p>
       <input id="users-q" type="search" placeholder="@username или Telegram ID" value={q} onChange={(e) => setQ(e.target.value)} />
       {error ? <p className="alert">{error.message}</p> : !data ? <Rows n={3} /> : (
         <div className="list flush">
@@ -305,15 +307,15 @@ function Users() {
                 <div className="row-title">{u.username ? `@${u.username}` : u.first_name ?? "Без имени"}</div>
                 <div className="row-meta"><span className="muted">ID {u.telegram_id}</span></div>
               </div>
-              <div className="row-price">{rub(Number(u.balance))}</div>
+              <div className="row-price">{usd(Number(u.balance))}</div>
             </button>
           ))}
         </div>
       )}
       <Sheet open={!!sel} onClose={() => setSel(null)} title="Изменить баланс">
         {sel && <>
-          <p>{sel.username ? `@${sel.username}` : sel.first_name} · сейчас {rub(Number(sel.balance))}</p>
-          <label className="field" htmlFor="adj-amount"><span>Сумма, ₽ (минус — списание)</span>
+          <p>{sel.username ? `@${sel.username}` : sel.first_name} · сейчас {usd(Number(sel.balance))}</p>
+          <label className="field" htmlFor="adj-amount"><span>Сумма, $ (минус — списание)</span>
             <input id="adj-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.-]/g, ""))} /></label>
           <label className="field" htmlFor="adj-comment"><span>Комментарий</span>
             <input id="adj-comment" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Например: оплата по счёту №…" /></label>
@@ -321,7 +323,7 @@ function Users() {
             setBusy(true);
             try {
               const r = await api<{ balance: number }>(`/admin/users/${sel.id}/balance`, { method: "POST", body: { amount: Number(amount), comment, idempotencyKey: key } });
-              toast(`Баланс: ${rub(Number(r.balance))}`); setSel(null); reload();
+              toast(`Баланс: ${usd(Number(r.balance))}`); setSel(null); reload();
             } catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
           }}>{busy ? "Сохраняем…" : "Применить"}</button>
         </>}
@@ -331,13 +333,13 @@ function Users() {
 }
 
 // ------------------------------------------------------------ payments
-interface PayCfg { deposits: { address: string; minRub: number; maxRub: number }; alerts: { lowBalanceRub: number } }
+interface PayCfg { deposits: { address: string; minUsd: number; maxUsd: number }; alerts: { lowBalanceUsd: number } }
 interface ChainPayment {
   id: number; asset: "ton" | "usdt"; amount: string; from: string | null; comment: string | null; code: string | null;
-  status: "credited" | "unmatched" | "manual_credited" | "ignored"; note: string | null; credited_rub: number | null;
+  status: "credited" | "unmatched" | "manual_credited" | "ignored"; note: string | null; credited_usd: number | null; fiat?: string;
   occurred_at: string; txHash: string; users: { telegram_id: number; username: string | null } | null;
 }
-interface AdminInvoice { id: string; code: string; asset: string; amount: string; amount_rub: number; status: string; credited_rub: number | null; created_at: string; users: { telegram_id: number; username: string | null } | null }
+interface AdminInvoice { id: string; code: string; asset: string; amount: string; amount_usd: number; fiat?: string; status: string; credited_usd: number | null; created_at: string; users: { telegram_id: number; username: string | null } | null }
 const PAY_STATUS: Record<string, string> = { credited: "Зачислен", unmatched: "Не опознан", manual_credited: "Зачислен вручную", ignored: "Отклонён" };
 const PAY_CLASS: Record<string, string> = { credited: "completed", manual_credited: "completed", unmatched: "processing", ignored: "refunded" };
 
@@ -346,11 +348,11 @@ function Payments() {
   const [status, setStatus] = useState("unmatched");
   const [page, setPage] = useState(1);
   const list = useLoad<{ payments: ChainPayment[]; invoices: AdminInvoice[]; hasNextPage: boolean }>(`/admin/payments?page=${page}${status ? `&status=${status}` : ""}`);
-  const [form, setForm] = useState({ address: "", minRub: "", maxRub: "", lowBalanceRub: "" });
+  const [form, setForm] = useState({ address: "", minUsd: "", maxUsd: "", lowBalanceUsd: "" });
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<ChainPayment | null>(null);
   useEffect(() => {
-    if (cfg.data) setForm({ address: cfg.data.deposits.address, minRub: String(cfg.data.deposits.minRub), maxRub: String(cfg.data.deposits.maxRub), lowBalanceRub: String(cfg.data.alerts.lowBalanceRub) });
+    if (cfg.data) setForm({ address: cfg.data.deposits.address, minUsd: String(cfg.data.deposits.minUsd), maxUsd: String(cfg.data.deposits.maxUsd), lowBalanceUsd: String(cfg.data.alerts.lowBalanceUsd) });
   }, [cfg.data]);
   const num = (v: string) => v.replace(",", ".").replace(/[^\d.]/g, "");
 
@@ -358,23 +360,23 @@ function Payments() {
     <>
       <section className="band">
         <h2>Приём платежей</h2>
-        <p className="muted">Покупатели платят USD₮ или TON на ваш кошелёк. Сервер знает только публичный адрес и следит за входящими переводами — отправить деньги с кошелька он не может.</p>
+        <p className="muted">Покупатели платят USD₮ или Gram на ваш кошелёк, баланс зачисляется в долларах (USD₮ 1:1, Gram по курсу). Сервер знает только публичный адрес и следит за входящими переводами — отправить деньги с кошелька он не может.</p>
         {cfg.error ? <p className="alert">{cfg.error.message}</p> : !cfg.data ? <Rows n={2} /> : <>
           <label className="field" htmlFor="pay-addr"><span>Адрес TON-кошелька магазина</span>
             <input id="pay-addr" value={form.address} placeholder="UQ… — пусто, чтобы выключить пополнение" onChange={(e) => setForm({ ...form, address: e.target.value.trim() })} /></label>
-          <label className="field" htmlFor="pay-min"><span>Минимальное пополнение, ₽</span>
-            <input id="pay-min" inputMode="decimal" value={form.minRub} onChange={(e) => setForm({ ...form, minRub: num(e.target.value) })} /></label>
-          <label className="field" htmlFor="pay-max"><span>Максимальное пополнение, ₽</span>
-            <input id="pay-max" inputMode="decimal" value={form.maxRub} onChange={(e) => setForm({ ...form, maxRub: num(e.target.value) })} /></label>
-          <label className="field" htmlFor="pay-low"><span>Уведомлять, когда баланс LZT ниже, ₽</span>
-            <input id="pay-low" inputMode="decimal" value={form.lowBalanceRub} onChange={(e) => setForm({ ...form, lowBalanceRub: num(e.target.value) })} /></label>
+          <label className="field" htmlFor="pay-min"><span>Минимальное пополнение, $</span>
+            <input id="pay-min" inputMode="decimal" value={form.minUsd} onChange={(e) => setForm({ ...form, minUsd: num(e.target.value) })} /></label>
+          <label className="field" htmlFor="pay-max"><span>Максимальное пополнение, $</span>
+            <input id="pay-max" inputMode="decimal" value={form.maxUsd} onChange={(e) => setForm({ ...form, maxUsd: num(e.target.value) })} /></label>
+          <label className="field" htmlFor="pay-low"><span>Уведомлять, когда баланс LZT ниже, $</span>
+            <input id="pay-low" inputMode="decimal" value={form.lowBalanceUsd} onChange={(e) => setForm({ ...form, lowBalanceUsd: num(e.target.value) })} /></label>
           <button className="btn" disabled={busy} onClick={async () => {
             if (form.address && form.address !== cfg.data!.deposits.address && !await confirmDialog(`Принимать платежи на ${form.address}? Проверьте адрес: переводы на чужой адрес не вернуть.`)) return;
             setBusy(true);
             try {
               await api("/admin/payments/config", { method: "PUT", body: {
-                deposits: { address: form.address, minRub: Number(form.minRub), maxRub: Number(form.maxRub) },
-                alerts: { lowBalanceRub: Number(form.lowBalanceRub) },
+                deposits: { address: form.address, minUsd: Number(form.minUsd), maxUsd: Number(form.maxUsd) },
+                alerts: { lowBalanceUsd: Number(form.lowBalanceUsd) },
               } });
               toast("Настройки сохранены"); cfg.reload();
             } catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
@@ -400,10 +402,10 @@ function Payments() {
               {list.data.payments.map((p) => (
                 <button key={p.id} className="row" onClick={() => setSel(p)}>
                   <div className="row-main">
-                    <div className="row-title">{p.amount} {p.asset === "usdt" ? "USD₮" : "TON"}{p.code ? ` · ${p.code}` : p.comment ? ` · «${p.comment.slice(0, 24)}»` : ""}</div>
+                    <div className="row-title">{p.amount} {p.asset === "usdt" ? "USD₮" : "Gram"}{p.code ? ` · ${p.code}` : p.comment ? ` · «${p.comment.slice(0, 24)}»` : ""}</div>
                     <div className="row-meta"><span className={`status ${PAY_CLASS[p.status]}`}>{PAY_STATUS[p.status]}</span><span className="muted">{p.users?.username ? `@${p.users.username}` : p.users?.telegram_id ?? ""} {dateTime(p.occurred_at)}</span></div>
                   </div>
-                  <div className="row-price">{p.credited_rub ? `+${rub(Number(p.credited_rub))}` : ""}</div>
+                  <div className="row-price">{p.credited_usd ? `+${p.fiat === "RUB" ? `${p.credited_usd} ₽` : usd(Number(p.credited_usd))}` : ""}</div>
                 </button>
               ))}
               <Pager page={page} hasNext={list.data.hasNextPage} setPage={setPage} />
@@ -415,10 +417,10 @@ function Payments() {
               {list.data.invoices.map((i) => (
                 <div key={i.id} className="row static">
                   <div className="row-main">
-                    <div className="row-title">{i.amount} {i.asset === "usdt" ? "USD₮" : "TON"} · {i.code}</div>
+                    <div className="row-title">{i.amount} {i.asset === "usdt" ? "USD₮" : "Gram"} · {i.code}</div>
                     <div className="row-meta"><span className={`status ${i.status === "paid" ? "completed" : i.status === "pending" ? "processing" : "refunded"}`}>{i.status === "paid" ? "Оплачен" : i.status === "pending" ? "Ожидает" : "Истёк"}</span><span className="muted">{i.users?.username ? `@${i.users.username}` : i.users?.telegram_id} · {dateTime(i.created_at)}</span></div>
                   </div>
-                  <div className="row-price">{rub(Number(i.amount_rub))}</div>
+                  <div className="row-price">{i.fiat === "RUB" ? `${i.amount_usd} ₽` : usd(Number(i.amount_usd))}</div>
                 </div>
               ))}
             </div>
@@ -439,7 +441,7 @@ function PaymentSheet({ p, onClose }: { p: ChainPayment | null; onClose: () => v
   return (
     <Sheet open onClose={onClose} title="Платёж">
       <dl className="specs">
-        <div><dt>Сумма</dt><dd>{p.amount} {p.asset === "usdt" ? "USD₮" : "TON"}</dd></div>
+        <div><dt>Сумма</dt><dd>{p.amount} {p.asset === "usdt" ? "USD₮" : "Gram"}</dd></div>
         <div><dt>Статус</dt><dd>{PAY_STATUS[p.status]}</dd></div>
         <div><dt>Отправитель</dt><dd className="mono">{p.from ?? "—"}</dd></div>
         <div><dt>Комментарий</dt><dd>{p.comment ?? "—"}</dd></div>
@@ -450,11 +452,11 @@ function PaymentSheet({ p, onClose }: { p: ChainPayment | null; onClose: () => v
         <p className="small muted">Зачислите вручную, если знаете, чей это платёж. Один платёж можно зачислить только один раз.</p>
         <label className="field" htmlFor="pc-tg"><span>Telegram ID покупателя</span>
           <input id="pc-tg" inputMode="numeric" value={tg} onChange={(e) => setTg(e.target.value.replace(/\D/g, ""))} /></label>
-        <label className="field" htmlFor="pc-amount"><span>Зачислить, ₽</span>
+        <label className="field" htmlFor="pc-amount"><span>Зачислить, $</span>
           <input id="pc-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} /></label>
         <button className="btn wide" disabled={busy || !tg || !Number(amount)} onClick={async () => {
           setBusy(true);
-          try { await api(`/admin/payments/${p.id}/credit`, { method: "POST", body: { telegramId: Number(tg), amountRub: Number(amount) } }); toast("Зачислено"); onClose(); }
+          try { await api(`/admin/payments/${p.id}/credit`, { method: "POST", body: { telegramId: Number(tg), amountUsd: Number(amount) } }); toast("Зачислено"); onClose(); }
           catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
         }}>Зачислить</button>
         <button className="btn ghost wide" disabled={busy} onClick={async () => {

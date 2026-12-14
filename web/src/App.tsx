@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Me, type Meta } from "./api";
-import { rub } from "./format";
+import { money, startRates, useMoney } from "./money";
 import { inTelegram } from "./tg";
 import { Notice, Rows, ToastHost, useBackButton } from "./ui/kit";
 import { Catalog } from "./screens/Catalog";
@@ -38,6 +38,10 @@ export function App() {
   const refreshMe = useCallback(async () => {
     try { setMe((await api<{ user: Me }>("/me")).user); } catch (e) { if (e instanceof ApiError) setFatal(e); }
   }, []);
+
+  // Re-render the whole app when the buyer switches $ / Gram or the rate updates.
+  useMoney();
+  useEffect(() => startRates(), []);
 
   useEffect(() => {
     refreshMe();
@@ -81,7 +85,7 @@ export function App() {
     <div className={`app ${showTabs ? "with-tabs" : ""}`}>
       <header className="top">
         <div className="brand">Holy<b>Market</b></div>
-        {me && <button className="balance" onClick={() => nav.tab({ name: "orders" })} aria-label="Баланс">{rub(me.balance)}</button>}
+        {me && <button className="balance" onClick={() => nav.tab({ name: "orders" })} aria-label="Баланс">{money(me.balance)}</button>}
       </header>
 
       <main>

@@ -34,8 +34,9 @@ const tonapi = Deno.serve({ port: 54410, onListen() {} }, async (req) => {
   const u = new URL(req.url);
   tonapiCalls.push(`${req.method} ${u.pathname}`);
   if (u.pathname === "/v2/rates") {
-    const t = u.searchParams.get("tokens");
-    return Response.json({ rates: { [t === "ton" ? "TON" : t!]: { prices: { RUB: t === "ton" ? 300 : 100 } } } });
+    // TON = $3 = 240 ₽ → 80 ₽ per $1.
+    assertEquals(u.searchParams.get("tokens"), "ton");
+    return Response.json({ rates: { TON: { prices: { USD: 3, RUB: 240 } } } });
   }
   if (u.pathname === "/v2/tonconnect/stateinit") {
     const b = await req.json();
@@ -145,10 +146,10 @@ Deno.test({ name: "deposit flow", sanitizeOps: false, sanitizeResources: false }
 
   await t.step("deposits are off until the admin sets the shop wallet", async () => {
     assertEquals((await call(U, "GET", "/wallet")).body.enabled, false);
-    assertEquals((await call(U, "POST", "/deposits", { asset: "usdt", amountRub: 1000, idempotencyKey: crypto.randomUUID() })).status, 503);
-    assertEquals((await call(U, "PUT", "/admin/payments/config", { deposits: { address: SHOP_RAW, minRub: 100, maxRub: 100000 } })).status, 403);
-    assertEquals((await call(1, "PUT", "/admin/payments/config", { deposits: { address: "not-an-address", minRub: 100, maxRub: 1000 } })).status, 400);
-    const r = await call(1, "PUT", "/admin/payments/config", { deposits: { address: Address.parse(SHOP_RAW).toString(), minRub: 100, maxRub: 100000 }, alerts: { lowBalanceRub: 500 } });
+    assertEquals((await call(U, "POST", "/deposits", { asset: "usdt", amountUsd: 10, idempotencyKey: crypto.randomUUID() })).status, 503);
+    assertEquals((await call(U, "PUT", "/admin/payments/config", { deposits: { address: SHOP_RAW, minUsd: 1, maxUsd: 1000 } })).status, 403);
+    assertEquals((await call(1, "PUT", "/admin/payments/config", { deposits: { address: "not-an-address", minUsd: 1, maxUsd: 1000 } })).status, 400);
+    const r = await call(1, "PUT", "/admin/payments/config", { deposits: { address: Address.parse(SHOP_RAW).toString(), minUsd: 1, maxUsd: 1000 }, alerts: { lowBalanceUsd: 5 } });
     assertEquals(r.status, 200);
     assertEquals((await call(U, "GET", "/wallet")).body.enabled, true);
   });
@@ -181,15 +182,15 @@ Deno.test({ name: "deposit flow", sanitizeOps: false, sanitizeResources: false }
   });
 
   let usdtInv: { id: string; code: string; amountCoin: string };
-  await t.step("USD₮ invoice: locked rate, TON Connect jetton transfer to the shop", async () => {
-    assertEquals((await call(U, "POST", "/deposits", { asset: "usdt", amountRub: 50, idempotencyKey: crypto.randomUUID() })).status, 400);
+  await t.step("USD₮ invoice: 1:1 with USD, TON Connect jetton transfer to the shop", async () => {
+    assertEquals((await call(U, "POST", "/deposits", { asset: "usdt", amountUsd: 0.5, idempotencyKey: crypto.randomUUID() })).status, 400);
     const k = crypto.randomUUID();
-    const r = await call(U, "POST", "/deposits", { asset: "usdt", amountRub: 1000, idempotencyKey: k });
+    const r = await call(U, "POST", "/deposits", { asset: "usdt", amountUsd: 10, idempotencyKey: k });
     assertEquals(r.status, 200, JSON.stringify(r.body));
     const inv = r.body.invoice;
     assertEquals(inv.amountCoin, "10");
     assertMatch(inv.code, /^HM[A-Z2-9]{8}$/);
-    const again = await call(U, "POST", "/deposits", { asset: "usdt", amountRub: 1000, idempotencyKey: k });
+    const again = await call(U, "POST", "/deposits", { asset: "usdt", amountUsd: 10, idempotencyKey: k });
     assertEquals(again.body.invoice.id, inv.id);
 
     const msg = inv.tonconnect.messages[0];
@@ -218,11 +219,12 @@ Deno.test({ name: "deposit flow", sanitizeOps: false, sanitizeResources: false }
     await new Promise((r) => setTimeout(r, 4100)); // user polling is throttled to one scan per 4 s
     const r = await call(U, "GET", `/deposits/${usdtInv.id}`);
     assertEquals(r.body.invoice.status, "paid");
-    assertEquals(await balance(U), 1000);
+    assertEquals(r.body.invoice.creditedUsd, 10);
+    assertEquals(await balance(U), 10);
     // repeated scans do not credit again
     await call(1, "POST", "/admin/payments/scan");
     await call(1, "POST", "/admin/payments/scan");
-    assertEquals(await balance(U), 1000);
+    assertEquals(await balance(U), 10);
     assertEquals(await sql("select count(*) from chain_payments where tx_key like '%fake%'"), "0");
   });
 
@@ -231,11 +233,11 @@ Deno.test({ name: "deposit flow", sanitizeOps: false, sanitizeResources: false }
     ev.in_progress = false;
     await call(1, "POST", "/admin/payments/scan");
     // second payment to an already paid invoice: credited at min(locked, current) rate
-    assertEquals(await balance(U), 2000);
+    assertEquals(await balance(U), 20);
   });
 
   await t.step("TON invoice and an unmatched transfer; admin credits it once", async () => {
-    const r = await call(U, "POST", "/deposits", { asset: "ton", amountRub: 600, idempotencyKey: crypto.randomUUID() });
+    const r = await call(U, "POST", "/deposits", { asset: "ton", amountUsd: 6, idempotencyKey: crypto.randomUUID() });
     assertEquals(r.body.invoice.amountCoin, "2");
     const m = r.body.invoice.tonconnect.messages[0];
     assertEquals(Address.parse(m.address).toRawString(), SHOP_RAW);
@@ -245,24 +247,32 @@ Deno.test({ name: "deposit flow", sanitizeOps: false, sanitizeResources: false }
     events.push(tonIn("dust", 320, 1000, "spam"));
     tgMessages.length = 0;
     await call(1, "POST", "/admin/payments/scan");
-    assertEquals(await balance(U), 2600);
+    assertEquals(await balance(U), 26);
     assert(tgMessages.some((x) => x.includes("не сопоставлен")), "admin is notified about the unmatched payment");
     assertEquals(await sql("select count(*) from chain_payments where tx_key like '%dust%'"), "0");
 
     const list = await call(1, "GET", "/admin/payments?status=unmatched");
     assertEquals(list.body.payments.length, 1);
     const pid = list.body.payments[0].id;
-    assertEquals((await call(U, "POST", `/admin/payments/${pid}/credit`, { telegramId: U, amountRub: 300 })).status, 403);
-    const res = await Promise.all([1, 2, 3].map(() => call(1, "POST", `/admin/payments/${pid}/credit`, { telegramId: U, amountRub: 300 })));
+    assertEquals((await call(U, "POST", `/admin/payments/${pid}/credit`, { telegramId: U, amountUsd: 3 })).status, 403);
+    const res = await Promise.all([1, 2, 3].map(() => call(1, "POST", `/admin/payments/${pid}/credit`, { telegramId: U, amountUsd: 3 })));
     assertEquals(res.filter((x) => x.status === 200).length, 1);
-    assertEquals(await balance(U), 2900);
+    assertEquals(await balance(U), 29);
+    // ledger entries name the coin as Gram
+    assertEquals(await sql("select count(*) from balance_transactions where comment like 'Пополнение Gram%'"), "2");
   });
 
   await t.step("ledger equals balance; overview shows what is owed", async () => {
     assertEquals(Number(await sql(`select sum(amount) from balance_transactions where user_id=(select id from users where telegram_id=${U})`)), await balance(U));
     const o = await call(1, "GET", "/admin/overview");
     assertEquals(o.status, 200);
-    assertEquals(o.body.funds.owedRub, 2900);
+    assertEquals(o.body.funds.owedUsd, 29);
+  });
+
+  await t.step("/rates gives the TON price for showing amounts in Gram", async () => {
+    const r = await call(U, "GET", "/rates");
+    assertEquals(r.status, 200);
+    assertEquals(r.body.tonUsd, 3);
   });
 
   await t.step("cron scan endpoint", async () => {

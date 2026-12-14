@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TonConnectUIProvider, useTonConnectUI, useTonWallet, type Wallet } from "@tonconnect/ui-react";
 import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
-import { dateTime, rub } from "../format";
+import { dateTime } from "../format";
+import { money, useMoney } from "../money";
 import { haptic, openLink } from "../tg";
 import { Copy, Notice, Rows, toast } from "../ui/kit";
 
@@ -12,15 +13,16 @@ const MANIFEST = new URL("tonconnect-manifest.json", new URL(import.meta.env.BAS
 const RETURN_URL = import.meta.env.VITE_TWA_RETURN_URL as `${string}://${string}` | undefined;
 
 type Asset = "usdt" | "ton";
-const COIN: Record<Asset, string> = { usdt: "USD₮", ton: "TON" };
+// TON is called Gram everywhere in the app; the network keeps its name (TON).
+const COIN: Record<Asset, string> = { usdt: "USD₮", ton: "Gram" };
 
 interface WalletInfo {
-  enabled: boolean; minRub: number; maxRub: number; assets: Asset[]; shopAddress: string | null;
+  enabled: boolean; minUsd: number; maxUsd: number; assets: Asset[]; shopAddress: string | null;
   wallet: { address: string; raw: string; linkedAt: string } | null;
 }
 interface Invoice {
-  id: string; code: string; asset: Asset; amountRub: number; amountCoin: string; rateRub: number;
-  status: "pending" | "paid" | "expired"; expiresAt: string; paidAt: string | null; creditedRub: number;
+  id: string; code: string; asset: Asset; fiat?: "USD" | "RUB"; amountUsd: number; amountCoin: string; rateUsd: number;
+  status: "pending" | "paid" | "expired"; expiresAt: string; paidAt: string | null; creditedUsd: number;
   payTo: string; link: string; createdAt: string;
   tonconnect?: { validUntil: number; messages: { address: string; amount: string; payload?: string }[] } | null;
   tonconnectError?: string | null;
@@ -54,7 +56,7 @@ function TopUpInner({ nav, active }: { nav: Nav; active: boolean }) {
     <div>
       <div className="hero band">
         <h1>Пополнение</h1>
-        <p className="balance-big">{rub(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
+        <p className="balance-big">{money(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
       </div>
       {!info.enabled ? (
         <Notice title="Пополнение пока недоступно" text="Магазин ещё не настроил приём платежей. Попробуйте позже." />
@@ -76,7 +78,9 @@ function TopUpInner({ nav, active }: { nav: Nav; active: boolean }) {
                   <div className="row-title">{i.amountCoin} {COIN[i.asset]}</div>
                   <div className="row-meta"><span className={`status ${STATUS_CLASS[i.status]}`}>{STATUS_LABEL[i.status]}</span><span className="muted">{dateTime(i.createdAt)}</span></div>
                 </div>
-                <div className={`row-price ${i.status === "paid" ? "pos" : ""}`}>{i.status === "paid" ? `+${rub(i.creditedRub)}` : rub(i.amountRub)}</div>
+                <div className={`row-price ${i.status === "paid" ? "pos" : ""}`}>{i.fiat === "RUB" /* invoice from before the switch to USD */
+                  ? `${i.status === "paid" ? "+" : ""}${i.status === "paid" ? i.creditedUsd : i.amountUsd} ₽`
+                  : i.status === "paid" ? `+${money(i.creditedUsd)}` : money(i.amountUsd)}</div>
               </button>
             ))}
           </div>
@@ -171,23 +175,31 @@ function WalletBlock({ info, setInfo }: { info: WalletInfo; setInfo: (w: WalletI
 }
 
 // ------------------------------------------------------------ invoice
-const PRESETS = [500, 1000, 3000, 5000];
+const PRESETS = { usd: [5, 10, 25, 50], gram: [2, 5, 10, 25] };
 
 function NewInvoice({ info, onCreated }: { info: WalletInfo; onCreated: (i: Invoice) => void }) {
   const [ui] = useTonConnectUI();
   const wallet = useTonWallet();
   const [asset, setAsset] = useState<Asset>("usdt");
-  const [amount, setAmount] = useState("1000");
+  const { tonUsd } = useMoney();
+  // The amount is typed in the coin being paid: $ for USD₮, Gram for Gram.
+  const unit = asset === "ton" && tonUsd ? "Gram" : "$";
+  const presets = unit === "Gram" ? PRESETS.gram : PRESETS.usd;
+  const [amount, setAmount] = useState(String(presets[1]));
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
+  // The balance is always credited in USD.
   const n = Number(amount);
-  const valid = Number.isFinite(n) && n >= info.minRub && n <= info.maxRub;
+  const usdAmount = Math.round((unit === "Gram" ? n * tonUsd! : n) * 100) / 100;
+  const valid = Number.isFinite(n) && n > 0 && usdAmount >= info.minUsd && usdAmount <= info.maxUsd;
+  const unitRef = useRef(unit);
+  useEffect(() => { if (unitRef.current !== unit) { unitRef.current = unit; setAmount(String(presets[1])); } }, [unit]); // eslint-disable-line react-hooks/exhaustive-deps
   const canSign = !!(info.wallet && wallet && wallet.account.address === info.wallet.raw);
 
   const create = async () => {
     setBusy(true);
     try {
-      const { invoice } = await api<{ invoice: Invoice }>("/deposits", { method: "POST", body: { asset, amountRub: n, idempotencyKey: key.current } });
+      const { invoice } = await api<{ invoice: Invoice }>("/deposits", { method: "POST", body: { asset, amountUsd: usdAmount, idempotencyKey: key.current } });
       key.current = newKey();
       onCreated(invoice);
       if (canSign && invoice.tonconnect) {
@@ -209,15 +221,18 @@ function NewInvoice({ info, onCreated }: { info: WalletInfo; onCreated: (i: Invo
         ))}
       </div>
       <label className="field" htmlFor="topup-amount">
-        <span>Зачислить на баланс, ₽</span>
+        <span>Зачислить на баланс, {unit}</span>
         <input id="topup-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
       </label>
       <div className="chips">
-        {PRESETS.filter((p) => p >= info.minRub && p <= info.maxRub).map((p) => (
-          <button key={p} className={n === p ? "chip on" : "chip"} onClick={() => setAmount(String(p))}>{rub(p)}</button>
+        {presets.map((p) => (
+          <button key={p} className={n === p ? "chip on" : "chip"} onClick={() => setAmount(String(p))}>{unit === "Gram" ? `${p} Gram` : `$${p}`}</button>
         ))}
       </div>
-      <p className="small muted">От {rub(info.minRub)} до {rub(info.maxRub)}. Сумма в {COIN[asset]} считается по курсу и фиксируется на 30 минут.</p>
+      <p className="small muted">
+        {unit === "Gram" && valid ? `≈ $${usdAmount.toFixed(2)} на баланс. ` : ""}
+        От {money(info.minUsd)} до {money(info.maxUsd)}. {asset === "usdt" ? "USD₮ зачисляется 1:1 к доллару." : "Сумма в Gram считается по курсу и фиксируется на 30 минут."}
+      </p>
       <button className="btn wide" disabled={!valid || busy} onClick={create}>
         {busy ? "Готовим счёт…" : canSign ? "Оплатить из кошелька" : "Получить реквизиты"}
       </button>
@@ -250,7 +265,7 @@ function InvoiceView({ invoice, setInvoice, onDone }: { invoice: Invoice; setInv
         if (stop) return;
         if (fresh.status !== "pending") {
           setInvoice({ ...invoice, ...fresh });
-          if (fresh.status === "paid") { haptic("success"); toast(`Зачислено ${rub(fresh.creditedRub)}`); }
+          if (fresh.status === "paid") { haptic("success"); toast(`Зачислено ${money(fresh.creditedUsd)}`); }
         }
       } catch { /* keep polling */ }
     };
@@ -265,7 +280,7 @@ function InvoiceView({ invoice, setInvoice, onDone }: { invoice: Invoice; setInv
   if (invoice.status === "paid") {
     return (
       <section className="band">
-        <Notice title={`Зачислено ${rub(invoice.creditedRub)}`} text={`Платёж ${invoice.amountCoin} ${COIN[invoice.asset]} получен${invoice.paidAt ? ` ${dateTime(invoice.paidAt)}` : ""}.`} action="Готово" onAction={onDone} />
+        <Notice title={`Зачислено ${money(invoice.creditedUsd)}`} text={`Платёж ${invoice.amountCoin} ${COIN[invoice.asset]} получен${invoice.paidAt ? ` ${dateTime(invoice.paidAt)}` : ""}.`} action="Готово" onAction={onDone} />
       </section>
     );
   }
@@ -280,7 +295,7 @@ function InvoiceView({ invoice, setInvoice, onDone }: { invoice: Invoice; setInv
   return (
     <section className="band">
       <h2>Оплата {invoice.amountCoin} {COIN[invoice.asset]}</h2>
-      <p className="muted">Зачислим {rub(invoice.amountRub)}. Счёт действует {mm}:{ss}.</p>
+      <p className="muted">Зачислим {money(invoice.amountUsd)}. Счёт действует {mm}:{ss}.</p>
       <div className="progress-note"><span className="pulse" />Ждём перевод в сети TON — обычно до минуты</div>
 
       {invoice.tonconnect && wallet && (

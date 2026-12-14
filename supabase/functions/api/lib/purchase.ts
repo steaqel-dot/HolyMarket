@@ -17,6 +17,8 @@ import { encryptJson } from "./crypto.ts";
 import { LztError, lzt, lztProfile } from "./lzt.ts";
 import { costRub, extractCredentials, type LztItem, snapshotOf, toDetail } from "./mapper.ts";
 import { DEFAULT_RULE, normalizeRule, type PricingRule, priceFor } from "./pricing.ts";
+import { fmtUsd, getRates, rubToUsd } from "./fx.ts";
+import type { PriceCtx } from "./mapper.ts";
 import { notifyAdmins } from "./notify.ts";
 
 const BUY_RETRY_WINDOW_MS = Number(Deno.env.get("LZT_BUY_RETRY_WINDOW_MS") ?? 40_000);   // keep well under the Edge Function wall-clock limit
@@ -29,8 +31,9 @@ export interface OrderRow {
   user_id: string;
   lzt_item_id: number;
   status: "reserved" | "processing" | "pending_verification" | "completed" | "refunded";
-  cost_amount: number;
-  price_amount: number;
+  cost_amount: number;   // USD, for accounting
+  price_amount: number;  // USD, what the buyer paid
+  lzt_cost: number;      // RUB, what fast-buy pays from the RUB LZT account
   attempts: number;
   last_attempt_at: string | null;
   updated_at: string;
@@ -42,6 +45,11 @@ export async function pricingRule(): Promise<PricingRule> {
   return normalizeRule((await getSetting("accounts.pricing")) ?? DEFAULT_RULE);
 }
 
+export async function priceCtx(): Promise<PriceCtx> {
+  const [rule, rates] = await Promise.all([pricingRule(), getRates()]);
+  return { rule, rates };
+}
+
 export async function isHidden(itemId: number): Promise<boolean> {
   const { data } = await db().from("account_hidden_items").select("lzt_item_id").eq("lzt_item_id", itemId).maybeSingle();
   return !!data;
@@ -49,7 +57,7 @@ export async function isHidden(itemId: number): Promise<boolean> {
 
 async function loadOrder(id: string): Promise<OrderRow> {
   const { data, error } = await db().from("account_orders")
-    .select("id,user_id,lzt_item_id,status,cost_amount,price_amount,attempts,last_attempt_at,updated_at,created_at,error_code")
+    .select("id,user_id,lzt_item_id,status,cost_amount,price_amount,lzt_cost,attempts,last_attempt_at,updated_at,created_at,error_code")
     .eq("id", id).single();
   if (error) throw error;
   return data as OrderRow;
@@ -81,7 +89,8 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
   if (await isHidden(input.itemId)) throw new HttpError(404, "not_found", "Предложение недоступно");
 
   // The LZT account must operate in RUB: fast-buy takes the price in the
-  // buyer's currency, and our prices/balances are in RUB.
+  // account currency, and LZT only reports lot prices in RUB (rub_price). The
+  // shop itself accounts in USD; the RUB cost is converted at the cached rate.
   let profile;
   try {
     profile = await lztProfile();
@@ -99,15 +108,17 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
   } catch (e) {
     throw lztToHttp(e);
   }
-  const rule = await pricingRule();
-  const detail = toDetail(raw, rule);
+  const ctx = await priceCtx();
+  const rule = ctx.rule;
+  const detail = toDetail(raw, ctx);
   if (!detail) throw new HttpError(404, "not_found", "Предложение недоступно");
   if (!detail.available) throw new HttpError(409, "unavailable", detail.unavailableReason ?? "Лот недоступен");
-  const cost = costRub(raw.item!)!;
-  const price = priceFor(cost, rule);
+  const cost = costRub(raw.item!)!;              // RUB, paid to LZT
+  const costUsd = rubToUsd(cost, ctx.rates);
+  const price = priceFor(costUsd, rule);         // USD, paid by the buyer
 
-  // 2. Price check.
-  if (price !== input.expectedPrice) {
+  // 2. Price check (in cents).
+  if (Math.round(price * 100) !== Math.round(input.expectedPrice * 100)) {
     throw new HttpError(409, "price_changed", "Цена изменилась", { price });
   }
 
@@ -119,8 +130,9 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
   }
   if (!(lztBalance >= cost)) {
     await notifyAdmins(
-      `HolyMarket: покупка лота #${input.itemId} не состоялась — на балансе LZT.Market ${lztBalance} ₽, ` +
-        `а лот стоит ${cost} ₽. Не хватает ${Math.ceil((cost - lztBalance) * 100) / 100} ₽. Пополните баланс LZT.`,
+      `HolyMarket: покупка лота #${input.itemId} не состоялась — на балансе LZT.Market ` +
+        `${fmtUsd(rubToUsd(lztBalance || 0, ctx.rates))} (${lztBalance} ₽ на LZT), а лот стоит ${fmtUsd(costUsd)} (${cost} ₽). ` +
+        `Не хватает ${Math.ceil((cost - (lztBalance || 0)) * 100) / 100} ₽. Пополните баланс LZT.`,
       "lzt-insufficient", 600,
     );
     throw new HttpError(503, "lzt_funds", "Покупка временно недоступна, попробуйте позже");
@@ -137,9 +149,11 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
       p_category_id: Number(raw.item!.category_id) || null,
       p_title: detail.title,
       p_snapshot: snapshotOf(detail),
-      p_cost: cost,
+      p_cost: Math.round(costUsd * 100) / 100,
       p_price: price,
       p_pricing_rule: rule,
+      p_lzt_cost: cost,
+      p_fx_rate: ctx.rates.rubPerUsd,
     });
   } catch (e) {
     const code = dbErrorCode(e);
@@ -206,7 +220,7 @@ async function executeBuy(order: OrderRow) {
     try {
       const res = await lzt<{ status?: string; item?: LztItem }>(`/${order.lzt_item_id}/fast-buy`, {
         method: "POST",
-        body: { price: Number(order.cost_amount) },
+        body: { price: Number(order.lzt_cost) },
         timeoutMs: Number(Deno.env.get("LZT_BUY_TIMEOUT_MS") ?? 30_000),
         waitForSlotMs: 8_000,
         orderId: order.id,
@@ -309,13 +323,14 @@ async function complete(order: OrderRow, item: LztItem | null) {
 /** Alerts the admins when the LZT working balance falls below the threshold. */
 async function checkLowLztBalance() {
   try {
-    const alerts = (await getSetting<{ lowBalanceRub?: number }>("lzt.alerts")) ?? {};
-    const threshold = Number(alerts.lowBalanceRub ?? 1000);
+    const alerts = (await getSetting<{ lowBalanceUsd?: number }>("lzt.alerts")) ?? {};
+    const threshold = Number(alerts.lowBalanceUsd ?? 10);
     if (!(threshold > 0)) return;
-    const p = await lztProfile(true);
+    const [p, rates] = await Promise.all([lztProfile(true), getRates()]);
     const bal = Number(p.balance);
-    if (Number.isFinite(bal) && bal < threshold) {
-      await notifyAdmins(`HolyMarket: на балансе LZT.Market осталось ${bal} ₽ (порог ${threshold} ₽). Пополните баланс, чтобы покупки не останавливались.`, "lzt-low", 3 * 3600);
+    const balUsd = rubToUsd(bal, rates);
+    if (Number.isFinite(bal) && balUsd < threshold) {
+      await notifyAdmins(`HolyMarket: на балансе LZT.Market осталось ${fmtUsd(balUsd)} (${bal} ₽ на LZT, порог ${fmtUsd(threshold)}). Пополните баланс, чтобы покупки не останавливались.`, "lzt-low", 3 * 3600);
     }
   } catch (e) {
     console.error("low balance check", e);

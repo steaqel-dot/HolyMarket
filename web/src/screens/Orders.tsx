@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type OrderRow } from "../api";
-import { dateTime, rub } from "../format";
+import { dateTime } from "../format";
+import { money, setCurrency, useMoney } from "../money";
 import { Mark, Notice, Rows } from "../ui/kit";
 
-interface Tx { id: number; amount: number; balance_after: number; kind: string; comment: string | null; created_at: string }
+interface Tx { id: number; amount: number; balance_after: number; currency?: "USD" | "RUB"; kind: string; comment: string | null; created_at: string }
 
 export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
@@ -13,6 +14,7 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [view, setView] = useState<"orders" | "balance">("orders");
   const [txs, setTxs] = useState<Tx[] | null>(null);
+  const { currency, tonUsd } = useMoney();
 
   const load = useCallback(async (p: number) => {
     setError(null);
@@ -32,8 +34,15 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
     <div>
       <div className="hero band">
         <h1>Мои покупки</h1>
-        <p className="balance-big">{rub(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
-        <button className="btn small" onClick={() => nav.push({ name: "topup" })}>Пополнить</button>
+        <p className="balance-big">{money(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
+        <div className="hero-actions">
+          <button className="btn small" onClick={() => nav.push({ name: "topup" })}>Пополнить</button>
+          <div className="segment mini" role="radiogroup" aria-label="Показывать суммы">
+            <button role="radio" aria-checked={currency === "usd"} className={currency === "usd" ? "on" : ""} onClick={() => setCurrency("usd")}>$</button>
+            <button role="radio" aria-checked={currency === "gram"} className={currency === "gram" ? "on" : ""} disabled={!tonUsd} onClick={() => setCurrency("gram")}>Gram</button>
+          </div>
+        </div>
+        {currency === "gram" && tonUsd && <p className="small muted">1 Gram ≈ ${tonUsd.toFixed(2)}. Баланс хранится в долларах, в Gram он только показывается по текущему курсу.</p>}
       </div>
       <div className="segment band" role="tablist">
         <button role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Заказы</button>
@@ -53,7 +62,7 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
                   <div className="row-title">{o.title}</div>
                   <div className="row-meta"><span className={`status ${o.status}`}>{o.statusLabel}</span><span className="muted">{dateTime(o.createdAt)}</span></div>
                 </div>
-                <div className={`row-price ${o.status === "refunded" ? "struck" : ""}`}>{rub(o.price)}</div>
+                <div className={`row-price ${o.status === "refunded" ? "struck" : ""}`}>{money(o.price)}</div>
               </button>
             ))}
             {hasNext && <div className="band"><button className="btn ghost wide" onClick={() => load(page + 1)}>Показать ещё</button></div>}
@@ -67,7 +76,9 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
                 <div className="row-title">{t.comment ?? t.kind}</div>
                 <div className="row-meta"><span className="muted">{dateTime(t.created_at)}</span></div>
               </div>
-              <div className={`row-price ${Number(t.amount) > 0 ? "pos" : ""}`}>{Number(t.amount) > 0 ? "+" : "−"}{rub(Math.abs(Number(t.amount)))}</div>
+              <div className={`row-price ${Number(t.amount) > 0 ? "pos" : ""}`}>{Number(t.amount) > 0 ? "+" : "−"}{t.currency === "RUB"
+                ? `${Math.abs(Number(t.amount))} ₽` // recorded before the shop switched to USD
+                : money(Math.abs(Number(t.amount)))}</div>
             </div>
           ))}
         </div>

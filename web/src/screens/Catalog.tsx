@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type Category, type ListItem } from "../api";
-import { ago, rub } from "../format";
+import { ago } from "../format";
+import { inputToUsd, money, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
 import { Mark, Notice, Rows, Sheet } from "../ui/kit";
 
@@ -25,6 +26,9 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
   const [error, setError] = useState<ApiError | null>(null);
   const [sheet, setSheet] = useState<"filters" | "sort" | null>(null);
   const reqId = useRef(0);
+  const { currency, tonUsd } = useMoney();
+  // Reload on a currency/rate change only when a price filter depends on it.
+  const priceKey = filters.pmin || filters.pmax ? `${currency}:${currency === "gram" ? tonUsd : ""}` : "";
 
   useEffect(() => { if (!cat && cats[0]) setCat(cats[0].slug); }, [cats, cat]);
   useEffect(() => { const t = setTimeout(() => setQDebounced(q.trim()), 450); return () => clearTimeout(t); }, [q]);
@@ -34,9 +38,17 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
   const query = useCallback((p: number) => {
     const sp = new URLSearchParams({ category: cat, sort, page: String(p) });
     if (qDebounced) sp.set("q", qDebounced);
-    for (const [k, v] of Object.entries(filters)) if (v) sp.set(k, v);
+    for (const [k, v] of Object.entries(filters)) {
+      if (!v) continue;
+      if (k === "pmin" || k === "pmax") {
+        // Typed in $ or Gram; the server filters in USD (cents, inclusive).
+        const usd = inputToUsd(Number(v.replace(",", ".")));
+        if (!Number.isFinite(usd) || usd <= 0) continue;
+        sp.set(k, String(k === "pmin" ? Math.floor(usd * 100) / 100 : Math.ceil(usd * 100) / 100));
+      } else sp.set(k, v);
+    }
     return `/accounts/search?${sp}`;
-  }, [cat, sort, qDebounced, filters]);
+  }, [cat, sort, qDebounced, filters, priceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async (p: number) => {
     if (!cat) return;
@@ -159,7 +171,7 @@ function Row({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
           {it.publishedAt && <span className="muted">{ago(it.publishedAt)}</span>}
         </div>
       </div>
-      <div className="row-price">{rub(it.price)}</div>
+      <div className="row-price">{money(it.price)}</div>
     </button>
   );
 }
@@ -170,6 +182,8 @@ function FiltersSheet({ open, category, value, onClose, onApply }: {
   const [f, setF] = useState<Filters>(value);
   useEffect(() => { if (open) setF(value); }, [open, value]);
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v.replace(/[^\d]/g, "").slice(0, 10) }));
+  // Prices may have decimals ($9.99, 0.5 Gram).
+  const setPrice = (k: string, v: string) => setF((p) => ({ ...p, [k]: v.replace(",", ".").replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12) }));
 
   return (
     <Sheet open={open} onClose={onClose} title={`Фильтры · ${category.title}`}
@@ -177,7 +191,7 @@ function FiltersSheet({ open, category, value, onClose, onApply }: {
         <button className="btn ghost" onClick={() => setF({})}>Сбросить</button>
         <button className="btn" onClick={() => { haptic("light"); onApply(Object.fromEntries(Object.entries(f).filter(([, v]) => v))); }}>Показать</button>
       </>}>
-      <Range id="price" label="Цена, ₽" a={f.pmin ?? ""} b={f.pmax ?? ""} onA={(v) => set("pmin", v)} onB={(v) => set("pmax", v)} />
+      <Range id="price" label={`Цена, ${unitLabel()}`} decimal a={f.pmin ?? ""} b={f.pmax ?? ""} onA={(v) => setPrice("pmin", v)} onB={(v) => setPrice("pmax", v)} />
       {category.filters.map((x) => {
         if (x.type === "range") {
           return <Range key={x.id} id={x.id} label={x.label} a={f[`${x.id}_min`] ?? ""} b={f[`${x.id}_max`] ?? ""}
@@ -199,13 +213,13 @@ function FiltersSheet({ open, category, value, onClose, onApply }: {
   );
 }
 
-function Range({ id, label, a, b, onA, onB }: { id: string; label: string; a: string; b: string; onA: (v: string) => void; onB: (v: string) => void }) {
+function Range({ id, label, a, b, onA, onB, decimal }: { id: string; label: string; a: string; b: string; onA: (v: string) => void; onB: (v: string) => void; decimal?: boolean }) {
   return (
     <fieldset className="range">
       <legend>{label}</legend>
-      <input id={`f-${id}-min`} inputMode="numeric" placeholder="от" value={a} onChange={(e) => onA(e.target.value)} />
+      <input id={`f-${id}-min`} inputMode={decimal ? "decimal" : "numeric"} placeholder="от" value={a} onChange={(e) => onA(e.target.value)} />
       <span className="muted">—</span>
-      <input id={`f-${id}-max`} inputMode="numeric" placeholder="до" value={b} onChange={(e) => onB(e.target.value)} />
+      <input id={`f-${id}-max`} inputMode={decimal ? "decimal" : "numeric"} placeholder="до" value={b} onChange={(e) => onB(e.target.value)} />
     </fieldset>
   );
 }

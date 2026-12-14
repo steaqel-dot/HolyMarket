@@ -45,7 +45,7 @@ export class TonApiError extends Error {
   }
 }
 
-async function tonapi<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function tonapi<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const key = Deno.env.get("TONAPI_KEY");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 10_000);
@@ -71,17 +71,12 @@ async function tonapi<T>(path: string, init: { method?: string; body?: unknown; 
   }
 }
 
-/** RUB price of one coin. */
-export async function rateRub(asset: Asset): Promise<number> {
-  const token = asset === "ton" ? "ton" : USDT_MASTER;
-  const r = await tonapi<{ rates?: Record<string, { prices?: Record<string, number> }> }>(
-    `/v2/rates?tokens=${encodeURIComponent(token)}&currencies=rub`,
-  );
-  const entry = Object.values(r.rates ?? {})[0];
-  const prices = entry?.prices ?? {};
-  const v = Number(prices.RUB ?? prices.rub ?? Object.values(prices)[0]);
-  if (!Number.isFinite(v) || v <= 0) throw new TonApiError("no RUB rate");
-  return v;
+/**
+ * USD value of one coin. USD₮ is credited 1:1 (it is a dollar token, and the
+ * shop accounts in USD); TON at the tonapi TON/USD price.
+ */
+export function rateUsd(asset: Asset, tonUsd: number): number {
+  return asset === "usdt" ? 1 : tonUsd;
 }
 
 /** The buyer's USDT jetton wallet (where a jetton transfer must be sent). */

@@ -89,6 +89,19 @@ Deno.env.set("ADMIN_TELEGRAM_IDS", "1");
 Deno.env.set("CRON_SECRET", "cron-secret-123");
 Deno.env.set("LZT_BUY_TIMEOUT_MS", "700");
 Deno.env.set("LZT_BUY_RETRY_WINDOW_MS", "8000");
+Deno.env.set("TONAPI_BASE", "http://127.0.0.1:54411");
+
+// ------------------------------------------------ fake tonapi (rates only)
+// TON = $2 = 200 ₽ → 100 ₽ per $1, so a 100 ₽ lot costs the shop $1.00.
+let rateCalls = 0;
+const tonapiServer = Deno.serve({ port: 54411, onListen() {} }, (req) => {
+  const u = new URL(req.url);
+  if (u.pathname === "/v2/rates") {
+    rateCalls++;
+    return Response.json({ rates: { TON: { prices: { USD: 2, RUB: 200 } } } });
+  }
+  return Response.json({ error: "unexpected" }, { status: 500 });
+});
 
 const { handle } = await import("../functions/api/index.ts");
 const { signInitData } = await import("../functions/api/lib/telegram.ts");
@@ -116,6 +129,8 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   await sql("truncate account_order_events, balance_transactions, account_orders, lzt_api_errors, lzt_cache, lzt_rate_buckets, account_hidden_items, users cascade");
   lot(1001, "ok"); lot(1002, "retry2"); lot(1003, "sold"); lot(1004, "timeout_bought");
   lot(1005, "error500"); lot(1006, "ok"); lot(1007, "ok", "stealer"); lot(1008, "ok");
+  await sql(`insert into app_settings(key, value) values ('accounts.pricing', '{"markup_percent":15,"min_markup":0.15,"max_markup":75}')
+             on conflict (key) do update set value = excluded.value`);
 
   await t.step("auth is required and forged initData is rejected", async () => {
     assertEquals((await call(null, "GET", "/me")).status, 401);
@@ -128,11 +143,11 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   await t.step("admin tops up balance (idempotent)", async () => {
     await call(U, "GET", "/me");
     const uid = await sql(`select id from users where telegram_id=${U}`);
-    assertEquals((await call(U, "POST", `/admin/users/${uid}/balance`, { amount: 1000, idempotencyKey: "topup-0001" })).status, 403);
+    assertEquals((await call(U, "POST", `/admin/users/${uid}/balance`, { amount: 10, idempotencyKey: "topup-0001" })).status, 403);
     const k = key16();
-    assertEquals((await call(1, "POST", `/admin/users/${uid}/balance`, { amount: 1000, idempotencyKey: k })).status, 200);
-    assertEquals((await call(1, "POST", `/admin/users/${uid}/balance`, { amount: 1000, idempotencyKey: k })).status, 200);
-    assertEquals(await balance(U), 1000);
+    assertEquals((await call(1, "POST", `/admin/users/${uid}/balance`, { amount: 10, idempotencyKey: k })).status, 200);
+    assertEquals((await call(1, "POST", `/admin/users/${uid}/balance`, { amount: 10, idempotencyKey: k })).status, 200);
+    assertEquals(await balance(U), 10);
   });
 
   await t.step("catalog hides stolen-origin and hidden lots, applies markup", async () => {
@@ -143,7 +158,8 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
     assert(!ids.includes(1007), "stealer lot listed");
     assert(!ids.includes(1008), "hidden lot listed");
     assert(ids.includes(1001));
-    assertEquals(r.body.items[0].price, 115); // 100 + 15 %
+    assertEquals(r.body.items[0].price, 1.15); // 100 ₽ = $1.00, + 15 %
+    assert(rateCalls >= 1);
     assertEquals((await call(U, "GET", "/accounts/items/1007")).status, 404);
     assertEquals((await call(U, "GET", "/accounts/items/1008")).status, 404);
   });
@@ -151,15 +167,17 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   await t.step("successful purchase; double tap does not double charge", async () => {
     const k = key16();
     const [a, b] = await Promise.all([
-      call(U, "POST", "/accounts/purchase", { itemId: 1001, expectedPrice: 115, idempotencyKey: k }),
-      call(U, "POST", "/accounts/purchase", { itemId: 1001, expectedPrice: 115, idempotencyKey: k }),
+      call(U, "POST", "/accounts/purchase", { itemId: 1001, expectedPrice: 1.15, idempotencyKey: k }),
+      call(U, "POST", "/accounts/purchase", { itemId: 1001, expectedPrice: 1.15, idempotencyKey: k }),
     ]);
     assertEquals(a.body.order.id, b.body.order.id);
     const fin = (await call(U, "GET", `/accounts/orders/${a.body.order.id}`)).body.order;
     assertEquals(fin.status, "completed");
     assertEquals(fin.credentials.login, "login1001");
     assertEquals(fin.credentials.email.login, "m@x.y");
-    assertEquals(await balance(U), 885);
+    assertEquals(await balance(U), 8.85);
+    // LZT is paid in RUB at the lot's rub_price; the order keeps both currencies.
+    assertEquals(await sql(`select cost_amount||'/'||price_amount||'/'||lzt_cost||'/'||fx_rate from account_orders where id='${fin.id}'`), "1.00/1.15/100.00/100.000000");
     assertEquals(calls.filter((c) => c === "POST /1001/fast-buy").length, 1);
     // credentials are encrypted at rest
     const enc = await sql(`select credentials_enc from account_orders where id='${fin.id}'`);
@@ -167,61 +185,61 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   });
 
   await t.step("retry_request is repeated until success", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1002, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1002, expectedPrice: 1.15, idempotencyKey: key16() });
     assertEquals(r.body.order.status, "completed");
     assertEquals(calls.filter((c) => c === "POST /1002/fast-buy").length, 3);
-    assertEquals(await balance(U), 770);
+    assertEquals(await balance(U), 7.7);
   });
 
   await t.step("price changed → 409, nothing charged", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1006, expectedPrice: 110, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1006, expectedPrice: 1.1, idempotencyKey: key16() });
     assertEquals(r.status, 409);
     assertEquals(r.body.error.code, "price_changed");
-    assertEquals(r.body.error.price, 115);
-    assertEquals(await balance(U), 770);
+    assertEquals(r.body.error.price, 1.15);
+    assertEquals(await balance(U), 7.7);
   });
 
   await t.step("sold to someone else → refunded automatically", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1003, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1003, expectedPrice: 1.15, idempotencyKey: key16() });
     assertEquals(r.body.order.status, "refunded");
-    assertEquals(await balance(U), 770);
+    assertEquals(await balance(U), 7.7);
   });
 
   await t.step("timeout but LZT completed → verified and completed, not refunded", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1004, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1004, expectedPrice: 1.15, idempotencyKey: key16() });
     // fast-buy timed out; the immediate verification finds the lot bought by us
     assertEquals(r.body.order.status, "completed");
     assertEquals(await sql(`select count(*) from account_order_events where order_id='${r.body.order.id}' and status='pending_verification'`), "1");
     const p = await call(U, "GET", `/accounts/orders/${r.body.order.id}`);
     assertEquals(p.body.order.status, "completed");
     assertEquals(p.body.order.credentials.login, "login1004");
-    assertEquals(await balance(U), 655);
+    assertEquals(await balance(U), 6.55);
   });
 
   await t.step("5xx and lot not bought → stays pending during grace, refunded after", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1005, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1005, expectedPrice: 1.15, idempotencyKey: key16() });
     assertEquals(r.body.order.status, "pending_verification");
-    assertEquals(await balance(U), 540);
+    assertEquals(await balance(U), 5.4);
     assertEquals((await call(U, "GET", `/accounts/orders/${r.body.order.id}`)).body.order.status, "pending_verification");
     await sql(`update account_orders set last_attempt_at = now() - interval '10 minutes' where id='${r.body.order.id}'`);
     const cron = await handle(new Request("http://fn/api/cron/reconcile", { method: "POST", headers: { "x-cron-secret": "cron-secret-123" } }));
     assertEquals(cron.status, 200);
     assertEquals(await sql(`select status from account_orders where id='${r.body.order.id}'`), "refunded");
-    assertEquals(await balance(U), 655);
+    assertEquals(await balance(U), 6.55);
   });
 
   await t.step("insufficient funds → 402, nothing charged", async () => {
     lot(2001, "ok", "personal", 5000);
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 2001, expectedPrice: 5750, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 2001, expectedPrice: 57.5, idempotencyKey: key16() });
     assertEquals(r.status, 402);
-    assertEquals(await balance(U), 655);
+    assertEquals(await balance(U), 6.55);
   });
 
   await t.step("shop LZT balance too low → 503 before the buyer is charged", async () => {
     lztBalance = "50";
     await sql("delete from lzt_cache where key='lzt:me'");
     const before = await balance(U);
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1006, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1006, expectedPrice: 1.15, idempotencyKey: key16() });
     assertEquals(r.status, 503);
     assertEquals(r.body.error.code, "lzt_funds");
     assertEquals(await balance(U), before);
@@ -231,7 +249,7 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   });
 
   await t.step("stolen-origin lot cannot be bought even by id", async () => {
-    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1007, expectedPrice: 115, idempotencyKey: key16() });
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1007, expectedPrice: 1.15, idempotencyKey: key16() });
     assertEquals(r.status, 404);
   });
 
@@ -241,16 +259,21 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   });
 
   await t.step("admin: stats, errors, markup settings", async () => {
-    const s = await call(1, "PUT", "/admin/settings", { pricing: { markup_percent: 10, min_markup: 50, max_markup: 40 } });
+    const s = await call(1, "PUT", "/admin/settings", { pricing: { markup_percent: 10, min_markup: 0.5, max_markup: 0.4 } });
     assertEquals(s.status, 400);
-    assertEquals((await call(1, "PUT", "/admin/settings", { pricing: { markup_percent: 10, min_markup: 20, max_markup: 1000 } })).status, 200);
+    assertEquals((await call(1, "PUT", "/admin/settings", { pricing: { markup_percent: 10, min_markup: 0.2, max_markup: 10 } })).status, 200);
     await sql("delete from lzt_cache");
     const r = await call(U, "GET", "/accounts/search?category=steam");
     const lot1006 = r.body.items.find((i: { id: number }) => i.id === 1006);
-    assertEquals(lot1006.price, 120); // 100 + max(10 %, 20)
+    assertEquals(lot1006.price, 1.2); // $1 + max(10 %, $0.20)
+    // price filter in USD reaches LZT as RUB
+    const f = await call(U, "GET", "/accounts/search?category=steam&pmin=1.2&pmax=1.2");
+    assert(f.body.items.some((i: { id: number }) => i.id === 1006));
+    assertEquals((await call(U, "GET", "/accounts/search?category=steam&pmax=1.19")).body.items.length, 0);
     const ov = await call(1, "GET", "/admin/overview");
     assertEquals(ov.body.stats.all.completed_count, 3);
-    assertEquals(Number(ov.body.stats.all.profit), 45);
+    assertEquals(Number(ov.body.stats.all.profit), 0.45);
+    assertEquals(ov.body.lzt.balanceUsd, 99.99); // 9999 ₽ at 100 ₽/$
     const errs = await call(1, "GET", "/admin/errors");
     assert(errs.body.errors.length >= 1);
     assert(!JSON.stringify(errs.body).includes("p@ss"), "secrets leaked into error log");
@@ -261,5 +284,6 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   });
 
   await lztServer.shutdown();
+  await tonapiServer.shutdown();
   await restShim.shutdown();
 });

@@ -17,21 +17,21 @@ q "select public.hm_admin_adjust_balance('$U2', 1000, 'seed', 1, 'seed-2')" >/de
 
 # 1) 20 parallel requests with the SAME idempotency key -> one order, one debit.
 for i in $(seq 1 20); do
-  q "select public.hm_account_reserve('$U1','idem-same-key',555,'steam',1,'Lot',null,100,120,null)" >/dev/null 2>&1 &
+  q "select public.hm_account_reserve('$U1','idem-same-key',555,'steam',1,'Lot',null,100,120,null,9000,90)" >/dev/null 2>&1 &
 done; wait
 [ "$(q "select count(*) from account_orders where user_id='$U1'")" = "1" ] || fail "double order for same key"
 [ "$(q "select balance from users where id='$U1'")" = "880.00" ] || fail "double debit for same key"
 echo "ok  same idempotency key x20 -> 1 order, 1 debit"
 
 # 2) Two users race for the same lot -> exactly one wins.
-q "select public.hm_account_reserve('$U2','idem-other-01',555,'steam',1,'Lot',null,100,120,null)" >/dev/null 2>&1 \
+q "select public.hm_account_reserve('$U2','idem-other-01',555,'steam',1,'Lot',null,100,120,null,9000,90)" >/dev/null 2>&1 \
   && fail "second user reserved a busy lot" || true
 [ "$(q "select balance from users where id='$U2'")" = "1000.00" ] || fail "loser was charged"
 echo "ok  busy lot rejected, loser not charged"
 
 # 3) Many different lots in parallel cannot overdraw the balance (1000 / 300 = 3).
 for i in $(seq 1 10); do
-  q "select public.hm_account_reserve('$U2','idem-par-$i',$((700+i)),'steam',1,'Lot',null,250,300,null)" >/dev/null 2>&1 &
+  q "select public.hm_account_reserve('$U2','idem-par-$i',$((700+i)),'steam',1,'Lot',null,250,300,null,9000,90)" >/dev/null 2>&1 &
 done; wait
 [ "$(q "select count(*) from account_orders where user_id='$U2'")" = "3" ] || fail "overdraw: $(q "select count(*) from account_orders where user_id='$U2'") orders"
 [ "$(q "select balance from users where id='$U2'")" = "100.00" ] || fail "wrong balance after parallel buys"
@@ -53,7 +53,7 @@ q "select public.hm_account_mark_processing('$O1')" >/dev/null
 echo "ok  terminal states are final"
 
 # 6) After a refund the lot becomes purchasable again.
-q "select public.hm_account_reserve('$U2','idem-again-01',(select lzt_item_id from account_orders where id='$O'),'steam',1,'Lot',null,250,300,null)" >/dev/null \
+q "select public.hm_account_reserve('$U2','idem-again-01',(select lzt_item_id from account_orders where id='$O'),'steam',1,'Lot',null,250,300,null,9000,90)" >/dev/null \
   || fail "lot not released after refund"
 echo "ok  refunded lot can be bought again"
 

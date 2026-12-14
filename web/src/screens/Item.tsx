@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type ItemDetail, newKey, type Order } from "../api";
-import { rub } from "../format";
+import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark, Notice, Sheet, toast, useMainButton } from "../ui/kit";
 
@@ -56,7 +56,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
       haptic("error");
       if (err.code === "price_changed" && typeof err.data.price === "number") {
         setPrice(err.data.price); setKey(newKey()); setStage("confirm");
-        setBuyError(`Цена изменилась: теперь ${rub(err.data.price)}. Подтвердите покупку ещё раз.`);
+        setBuyError(`Цена изменилась: теперь ${money(err.data.price)}. Подтвердите покупку ещё раз.`);
       } else if (err.code === "network") {
         // Unknown whether the request reached us: the same key is safe to resend.
         setStage("confirm"); setBuyError("Нет связи. Нажмите «Оплатить» ещё раз — повторного списания не будет.");
@@ -68,7 +68,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
   };
 
   const fallback = useMainButton({
-    text: stage === "idle" ? `Купить за ${price != null ? rub(price) : ""}` : `Оплатить ${price != null ? rub(price) : ""}`,
+    text: stage === "idle" ? `Купить за ${price != null ? money(price) : ""}` : `Оплатить ${price != null ? money(price) : ""}`,
     visible: active && !!item?.available,
     disabled: stage !== "idle" && !enough,
     progress: stage === "paying",
@@ -85,7 +85,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
         <div className="item-head">
           <p className="muted small">{item.categoryTitle} · лот #{item.id}</p>
           <h1>{item.title}</h1>
-          <p className="item-price">{price != null ? rub(price) : ""}</p>
+          <p className="item-price">{price != null ? money(price) : ""}</p>
         </div>
       </div>
 
@@ -125,19 +125,19 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
       <p className="band small muted">Перед оплатой мы ещё раз сверяем цену и наличие лота на LZT.Market. Если покупка не пройдёт, деньги вернутся на баланс.</p>
 
       {fallback && item.available && (
-        <div className="band"><button className="btn wide" onClick={openConfirm}>Купить за {price != null ? rub(price) : ""}</button></div>
+        <div className="band"><button className="btn wide" onClick={openConfirm}>Купить за {price != null ? money(price) : ""}</button></div>
       )}
 
       <Sheet open={stage !== "idle"} onClose={() => stage !== "paying" && setStage("idle")} title="Подтверждение покупки"
-        footer={fallback ? <button className="btn wide" disabled={stage === "paying" || !enough} onClick={pay}>{stage === "paying" ? "Покупаем…" : `Оплатить ${price != null ? rub(price) : ""}`}</button> : undefined}>
+        footer={fallback ? <button className="btn wide" disabled={stage === "paying" || !enough} onClick={pay}>{stage === "paying" ? "Покупаем…" : `Оплатить ${price != null ? money(price) : ""}`}</button> : undefined}>
         <div className="confirm">
           <p className="confirm-title">{item.title}</p>
           <dl className="specs">
-            <div><dt>Цена</dt><dd>{price != null ? rub(price) : ""}</dd></div>
-            <div><dt>Ваш баланс</dt><dd>{rub(balance)}</dd></div>
-            <div><dt>После покупки</dt><dd className={enough ? "" : "neg"}>{price != null ? rub(balance - price) : ""}</dd></div>
+            <div><dt>Цена</dt><dd>{price != null ? money(price) : ""}</dd></div>
+            <div><dt>Ваш баланс</dt><dd>{money(balance)}</dd></div>
+            <div><dt>После покупки</dt><dd className={enough ? "" : "neg"}>{price != null ? money(balance - price) : ""}</dd></div>
           </dl>
-          {!enough && <div className="alert">Не хватает {price != null ? rub(price - balance) : ""}. Пополните баланс и вернитесь к лоту.</div>}
+          {!enough && <div className="alert">Не хватает {price != null ? money(price - balance) : ""}. Пополните баланс и вернитесь к лоту.</div>}
           {buyError && <div className="alert">{buyError}</div>}
           {stage === "paying" && <p className="small muted">Покупаем лот на LZT.Market. Обычно это занимает несколько секунд — не закрывайте приложение.</p>}
         </div>

@@ -1,11 +1,11 @@
 // Balance top-ups in TON and USD₮ (TON network) to the shop's own wallet.
 //
 //  1. The buyer links a wallet through TON Connect (ownership: ton_proof).
-//  2. POST /deposits: amount in RUB -> invoice with a unique code, coin
+//  2. POST /deposits: amount in USD -> invoice with a unique code, coin
 //     amount at the current rate (locked for INVOICE_TTL), and ready TON
 //     Connect messages. The buyer signs the transfer in their own wallet.
 //  3. The scanner reads incoming transfers of the shop address (tonapi,
-//     read-only) and calls hm_deposit_apply_payment, which credits the RUB
+//     read-only) and calls hm_deposit_apply_payment, which credits the USD
 //     balance in one DB transaction, at most once per blockchain transfer.
 //  The client never reports a payment: only the blockchain does.
 
@@ -14,25 +14,26 @@ import { HttpError, intParam, readJson } from "./http.ts";
 import type { AppUser } from "./auth.ts";
 import { notifyAdmins } from "./notify.ts";
 import {
-  type Asset, DECIMALS, formatUnits, friendly, incomingTransfers, issueProofPayload, rateRub, rawOf, TonApiError,
+  type Asset, DECIMALS, formatUnits, friendly, incomingTransfers, issueProofPayload, rateUsd, rawOf, TonApiError,
   tonTransferMessage, type TonProof, transferLink, usdtTransferMessage, usdtWalletOf, verifyTonProof,
 } from "./ton.ts";
+import { getRates } from "./fx.ts";
 
 const INVOICE_TTL_MIN = 30;
 const ASSETS: Asset[] = ["usdt", "ton"];
 
 export interface DepositConfig {
   address: string | null;   // shop wallet, raw form
-  minRub: number;
-  maxRub: number;
+  minUsd: number;
+  maxUsd: number;
 }
 
 export async function depositConfig(): Promise<DepositConfig> {
   const v = (await getSetting<Partial<DepositConfig>>("deposits.config")) ?? {};
   return {
     address: v.address ? rawOf(v.address) : null,
-    minRub: Number.isFinite(Number(v.minRub)) && Number(v.minRub) > 0 ? Number(v.minRub) : 100,
-    maxRub: Number.isFinite(Number(v.maxRub)) && Number(v.maxRub) > 0 ? Number(v.maxRub) : 500_000,
+    minUsd: Number.isFinite(Number(v.minUsd)) && Number(v.minUsd) > 0 ? Number(v.minUsd) : 1,
+    maxUsd: Number.isFinite(Number(v.maxUsd)) && Number(v.maxUsd) > 0 ? Number(v.maxUsd) : 10_000,
   };
 }
 
@@ -58,8 +59,8 @@ export async function walletInfo(user: AppUser) {
   const w = await linkedWallet(user.id);
   return {
     enabled: !!cfg.address,
-    minRub: cfg.minRub,
-    maxRub: cfg.maxRub,
+    minUsd: cfg.minUsd,
+    maxUsd: cfg.maxUsd,
     assets: ASSETS,
     shopAddress: cfg.address ? friendly(cfg.address) : null,
     wallet: w ? { address: w.address_friendly, raw: w.address_raw, linkedAt: w.verified_at } : null,
@@ -100,13 +101,14 @@ function invoiceDto(i: Record<string, unknown>, extra: Record<string, unknown> =
     id: i.id,
     code: i.code,
     asset,
-    amountRub: Number(i.amount_rub),
+    fiat: i.fiat ?? "USD",
+    amountUsd: Number(i.amount_usd),
     amountCoin: formatUnits(units, asset),
-    rateRub: Number(i.rate_rub),
+    rateUsd: Number(i.rate_usd),
     status: i.status,
     expiresAt: i.expires_at,
     paidAt: i.paid_at,
-    creditedRub: Number(i.credited_rub ?? 0),
+    creditedUsd: Number(i.credited_usd ?? 0),
     payTo: friendly(String(i.pay_to_raw)),
     link: transferLink(asset, String(i.pay_to_raw), units, String(i.code)),
     createdAt: i.created_at,
@@ -115,7 +117,7 @@ function invoiceDto(i: Record<string, unknown>, extra: Record<string, unknown> =
 }
 
 export async function createInvoice(req: Request, user: AppUser) {
-  const b = await readJson<{ asset?: string; amountRub?: unknown; idempotencyKey?: unknown }>(req);
+  const b = await readJson<{ asset?: string; amountUsd?: unknown; idempotencyKey?: unknown }>(req);
   const asset = String(b.asset) as Asset;
   if (!ASSETS.includes(asset)) throw new HttpError(400, "bad_request", "Неизвестная монета");
   const key = String(b.idempotencyKey ?? "");
@@ -124,26 +126,22 @@ export async function createInvoice(req: Request, user: AppUser) {
 
   const cfg = await depositConfig();
   if (!cfg.address) throw new HttpError(503, "deposits_disabled", "Пополнение пока не настроено");
-  const amountRub = Math.round(Number(b.amountRub) * 100) / 100;
-  if (!Number.isFinite(amountRub) || amountRub < cfg.minRub || amountRub > cfg.maxRub) {
-    throw new HttpError(400, "bad_amount", `Сумма от ${cfg.minRub} до ${cfg.maxRub} ₽`);
+  const amountUsd = Math.round(Number(b.amountUsd) * 100) / 100;
+  if (!Number.isFinite(amountUsd) || amountUsd < cfg.minUsd || amountUsd > cfg.maxUsd) {
+    throw new HttpError(400, "bad_amount", `Сумма от $${cfg.minUsd} до $${cfg.maxUsd}`);
   }
 
   // A repeated request returns the invoice created for this key.
   const { data: existing } = await db().from("deposit_invoices").select("*").eq("user_id", user.id).eq("idempotency_key", key).maybeSingle();
   if (existing) return await invoiceWithMessages(existing, user);
 
-  let rate: number;
-  try {
-    rate = await rateRub(asset);
-  } catch {
-    throw new HttpError(502, "rate_unavailable", "Не удалось получить курс, попробуйте через минуту");
-  }
+  // USD₮ is 1:1; TON at the cached TON/USD rate (fx.ts throws 503 if none).
+  const rate = rateUsd(asset, asset === "ton" ? (await getRates()).tonUsd : 1);
   // Coin amount, rounded up to 0.001 TON / 0.01 USD₮.
   const step = asset === "ton" ? 1_000_000n : 10_000n;
-  const exact = BigInt(Math.ceil((amountRub / rate) * 10 ** DECIMALS[asset]));
+  const exact = BigInt(Math.ceil((amountUsd / rate) * 10 ** DECIMALS[asset]));
   const units = ((exact + step - 1n) / step) * step;
-  const lockedRate = amountRub / (Number(units) / 10 ** DECIMALS[asset]); // RUB per coin actually charged
+  const lockedRate = amountUsd / (Number(units) / 10 ** DECIMALS[asset]); // USD per coin actually charged
 
   const w = await linkedWallet(user.id);
   let invoiceId: string;
@@ -151,7 +149,7 @@ export async function createInvoice(req: Request, user: AppUser) {
     try {
       const r = await rpc<{ invoice_id: string }>("hm_deposit_create", {
         p_user_id: user.id, p_idempotency_key: key, p_code: newCode(), p_asset: asset,
-        p_amount_rub: amountRub, p_amount_units: units.toString(), p_rate_rub: Number(lockedRate.toFixed(6)),
+        p_amount_usd: amountUsd, p_amount_units: units.toString(), p_rate_usd: Number(lockedRate.toFixed(6)),
         p_pay_to_raw: cfg.address, p_from_address_raw: w?.address_raw ?? null,
         p_expires_at: new Date(Date.now() + INVOICE_TTL_MIN * 60_000).toISOString(),
       });
@@ -252,7 +250,7 @@ export async function scanDeposits(opts: { throttle?: boolean } = {}): Promise<{
 
   const rates: Partial<Record<Asset, number | null>> = {};
   const rateFor = async (a: Asset) => {
-    if (!(a in rates)) rates[a] = await rateRub(a).catch(() => null);
+    if (!(a in rates)) rates[a] = a === "usdt" ? 1 : await getRates().then((r) => rateUsd(a, r.tonUsd)).catch(() => null);
     return rates[a] ?? null;
   };
 
@@ -263,7 +261,7 @@ export async function scanDeposits(opts: { throttle?: boolean } = {}): Promise<{
     // Dust without a code (spam) is not worth an admin's attention.
     const dust = t.asset === "ton" ? t.amountUnits < 50_000_000n : t.amountUnits < 500_000n;
     if (!code && dust) continue;
-    const r = await rpc<{ status: string; duplicate: boolean; credited_rub?: number; user_id?: string }>("hm_deposit_apply_payment", {
+    const r = await rpc<{ status: string; duplicate: boolean; credited_usd?: number; user_id?: string }>("hm_deposit_apply_payment", {
       p_tx_key: t.txKey, p_asset: t.asset, p_amount_units: t.amountUnits.toString(), p_from_raw: t.fromRaw,
       p_comment: t.comment, p_code: code, p_lt: t.lt.toString(), p_occurred_at: new Date(t.timestamp * 1000).toISOString(),
       p_current_rate: await rateFor(t.asset),
@@ -294,34 +292,34 @@ export async function scanDeposits(opts: { throttle?: boolean } = {}): Promise<{
 
 export async function adminGetConfig() {
   const cfg = await depositConfig();
-  const alerts = (await getSetting<{ lowBalanceRub?: number }>("lzt.alerts")) ?? {};
+  const alerts = (await getSetting<{ lowBalanceUsd?: number }>("lzt.alerts")) ?? {};
   return {
-    deposits: { address: cfg.address ? friendly(cfg.address) : "", minRub: cfg.minRub, maxRub: cfg.maxRub },
-    alerts: { lowBalanceRub: Number(alerts.lowBalanceRub ?? 1000) },
+    deposits: { address: cfg.address ? friendly(cfg.address) : "", minUsd: cfg.minUsd, maxUsd: cfg.maxUsd },
+    alerts: { lowBalanceUsd: Number(alerts.lowBalanceUsd ?? 10) },
   };
 }
 
 export async function adminPutConfig(req: Request, admin: AppUser) {
-  const b = await readJson<{ deposits?: { address?: string; minRub?: unknown; maxRub?: unknown }; alerts?: { lowBalanceRub?: unknown } }>(req);
+  const b = await readJson<{ deposits?: { address?: string; minUsd?: unknown; maxUsd?: unknown }; alerts?: { lowBalanceUsd?: unknown } }>(req);
   const now = new Date().toISOString();
   if (b.deposits) {
     const addr = (b.deposits.address ?? "").trim();
     const raw = addr ? rawOf(addr) : null;
     if (addr && !raw) throw new HttpError(400, "bad_address", "Некорректный адрес TON-кошелька");
-    const minRub = Number(b.deposits.minRub), maxRub = Number(b.deposits.maxRub);
-    if (!Number.isFinite(minRub) || minRub < 1 || !Number.isFinite(maxRub) || maxRub < minRub || maxRub > 10_000_000) {
+    const minUsd = Number(b.deposits.minUsd), maxUsd = Number(b.deposits.maxUsd);
+    if (!Number.isFinite(minUsd) || minUsd < 0.1 || !Number.isFinite(maxUsd) || maxUsd < minUsd || maxUsd > 10_000_000) {
       throw new HttpError(400, "bad_amount", "Проверьте минимальную и максимальную сумму пополнения");
     }
     const { error } = await db().from("app_settings").upsert({
-      key: "deposits.config", value: { address: raw, minRub, maxRub }, updated_at: now, updated_by: admin.telegram_id,
+      key: "deposits.config", value: { address: raw, minUsd, maxUsd }, updated_at: now, updated_by: admin.telegram_id,
     });
     if (error) throw error;
   }
   if (b.alerts) {
-    const low = Number(b.alerts.lowBalanceRub);
+    const low = Number(b.alerts.lowBalanceUsd);
     if (!Number.isFinite(low) || low < 0) throw new HttpError(400, "bad_amount", "Некорректный порог");
     const { error } = await db().from("app_settings").upsert({
-      key: "lzt.alerts", value: { lowBalanceRub: low }, updated_at: now, updated_by: admin.telegram_id,
+      key: "lzt.alerts", value: { lowBalanceUsd: low }, updated_at: now, updated_by: admin.telegram_id,
     });
     if (error) throw error;
   }
@@ -332,13 +330,13 @@ export async function adminPayments(url: URL) {
   const status = url.searchParams.get("status");
   const page = intParam(url.searchParams.get("page"), { min: 1, max: 10000 }) ?? 1;
   let q = db().from("chain_payments")
-    .select("id,tx_key,asset,amount_units,from_address_raw,comment,code,status,note,credited_rub,occurred_at,created_at,resolved_at,users(telegram_id,username,first_name)", { count: "exact" })
+    .select("id,tx_key,asset,amount_units,from_address_raw,comment,code,status,note,fiat,credited_usd,occurred_at,created_at,resolved_at,users(telegram_id,username,first_name)", { count: "exact" })
     .order("id", { ascending: false }).range((page - 1) * 30, page * 30 - 1);
   if (status) q = q.eq("status", status);
   const { data, error, count } = await q;
   if (error) throw error;
   const { data: invoices } = await db().from("deposit_invoices")
-    .select("id,code,asset,amount_rub,amount_units,status,credited_rub,created_at,paid_at,users(telegram_id,username,first_name)")
+    .select("id,code,asset,fiat,amount_usd,amount_units,status,credited_usd,created_at,paid_at,users(telegram_id,username,first_name)")
     .order("created_at", { ascending: false }).limit(30);
   return {
     payments: (data ?? []).map((p) => ({
@@ -353,16 +351,16 @@ export async function adminPayments(url: URL) {
 }
 
 export async function adminCreditPayment(req: Request, paymentId: number, admin: AppUser) {
-  const b = await readJson<{ telegramId?: unknown; amountRub?: unknown; comment?: unknown }>(req);
+  const b = await readJson<{ telegramId?: unknown; amountUsd?: unknown; comment?: unknown }>(req);
   const tg = Number(b.telegramId);
-  const amount = Math.round(Number(b.amountRub) * 100) / 100;
+  const amount = Math.round(Number(b.amountUsd) * 100) / 100;
   if (!Number.isSafeInteger(tg) || tg <= 0) throw new HttpError(400, "bad_request", "Укажите Telegram ID покупателя");
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) throw new HttpError(400, "bad_amount", "Некорректная сумма");
   const { data: u } = await db().from("users").select("id").eq("telegram_id", tg).maybeSingle();
   if (!u) throw new HttpError(404, "not_found", "Пользователь с таким Telegram ID не найден");
   try {
     return await rpc("hm_deposit_manual_credit", {
-      p_payment_id: paymentId, p_user_id: u.id, p_amount_rub: amount, p_admin_telegram_id: admin.telegram_id,
+      p_payment_id: paymentId, p_user_id: u.id, p_amount_usd: amount, p_admin_telegram_id: admin.telegram_id,
       p_comment: b.comment ? String(b.comment).slice(0, 300) : null,
     });
   } catch (e) {

@@ -1,5 +1,4 @@
 const nf = new Intl.NumberFormat("ru-RU");
-export const rub = (n: number) => `${nf.format(Math.round(n * 100) / 100)} ₽`;
 export const num = (n: number) => nf.format(n);
 
 export function ago(ts: number | null): string {

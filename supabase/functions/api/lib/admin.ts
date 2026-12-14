@@ -4,6 +4,7 @@ import { db, dbErrorCode, rpc } from "./db.ts";
 import { HttpError, intParam, readJson } from "./http.ts";
 import { asHttp, LztError, lzt, lztProfile } from "./lzt.ts";
 import { costRub, type LztItem } from "./mapper.ts";
+import { getRates, rubToUsd, type Rates } from "./fx.ts";
 import { normalizeRule, type PricingRule, validateRule } from "./pricing.ts";
 import { advanceOrder, pricingRule, reconcileAll } from "./purchase.ts";
 import type { AppUser } from "./auth.ts";
@@ -28,7 +29,7 @@ export async function overview() {
   let lztError: string | null = null;
   try {
     const p = await lztProfile(true);
-    lztAccount = { username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub" };
+    lztAccount = lztDto(p, await getRates().catch(() => null));
   } catch (e) {
     lztError = (e as Error).message;
   }
@@ -36,7 +37,17 @@ export async function overview() {
   const { count: unmatched } = await db().from("chain_payments").select("id", { count: "exact", head: true }).eq("status", "unmatched");
   return {
     stats: { day: d, month: m, all: a }, errors24h: errors24h ?? 0, lzt: lztAccount, lztError,
-    funds: { owedRub: owed, unmatchedPayments: unmatched ?? 0 },
+    funds: { owedUsd: owed, unmatchedPayments: unmatched ?? 0 },
+  };
+}
+
+// The LZT account itself holds RUB (see purchase.ts); the admin sees it in USD
+// too, with the RUB figure kept for topping it up on the LZT site.
+function lztDto(p: { username: string; balance: string; hold: string; currency: string }, rates: Rates | null) {
+  const usd = (v: string) => (rates && Number.isFinite(Number(v)) ? Math.round(rubToUsd(Number(v), rates) * 100) / 100 : null);
+  return {
+    username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub",
+    balanceUsd: usd(p.balance), holdUsd: usd(p.hold), rubPerUsd: rates?.rubPerUsd ?? null,
   };
 }
 
@@ -62,7 +73,7 @@ export async function setLztCurrency(req: Request) {
   }
   // Card availability (canBuyItem) depends on our LZT balance: drop cached lots.
   await db().from("lzt_cache").delete().like("key", "item:%");
-  return { lzt: { username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub" } };
+  return { lzt: lztDto(p, await getRates().catch(() => null)) };
 }
 
 export async function listOrders(url: URL) {
@@ -191,8 +202,9 @@ export async function adjustBalance(req: Request, userId: string, admin: AppUser
 export async function lotPreview(itemId: number) {
   try {
     const r = await lzt<{ item?: LztItem }>(`/${itemId}`);
-    const cost = costRub(r.item ?? {});
-    return { itemId, title: r.item?.title ?? null, cost, state: r.item?.item_state ?? null, origin: r.item?.item_origin ?? null };
+    const rub = costRub(r.item ?? {});
+    const cost = rub == null ? null : Math.round(rubToUsd(rub, await getRates()) * 100) / 100;
+    return { itemId, title: r.item?.title ?? null, cost, costRub: rub, state: r.item?.item_state ?? null, origin: r.item?.item_origin ?? null };
   } catch (e) {
     asHttp(e);
   }
