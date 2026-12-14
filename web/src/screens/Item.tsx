@@ -84,7 +84,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
       <div className="item-hero band">
         {item.images[0] ? <img className="item-cover" src={item.images[0]} alt="" /> : <div className="item-cover gen" style={{ background: gradientOf(item.category, item.mark) }}><span>{item.mark}</span>{item.guarantee && <span className="lot-badge">✓ гарантия {item.guarantee}</span>}</div>}
         <div className="item-head">
-          <p className="muted small">{item.categoryTitle} · лот #{item.id}</p>
+          <p className="muted small">{item.categoryTitle}</p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
         </div>
@@ -116,14 +116,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
         </section>
       )}
 
-      {item.seller && (
-        <section className="band seller">
-          <span className="muted">Продавец</span>
-          <span>{item.seller.name}{item.seller.soldCount != null ? ` · продано ${item.seller.soldCount.toLocaleString("ru-RU")}` : ""}</span>
-        </section>
-      )}
-
-      <p className="band small muted">Перед оплатой мы ещё раз сверяем цену и наличие лота на LZT.Market. Если покупка не пройдёт, деньги вернутся на баланс.</p>
+      <p className="band small muted">Перед оплатой мы ещё раз проверяем цену и наличие лота. Если покупка не пройдёт, деньги вернутся на баланс.</p>
 
       {fallback && item.available && (
         <div className="band"><button className="btn wide" onClick={openConfirm}>Купить за {price != null ? money(price) : ""}</button></div>
@@ -140,7 +133,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
           </dl>
           {!enough && <div className="alert">Не хватает {price != null ? money(price - balance) : ""}. Пополните баланс и вернитесь к лоту.</div>}
           {buyError && <div className="alert">{buyError}</div>}
-          {stage === "paying" && <p className="small muted">Покупаем лот на LZT.Market. Обычно это занимает несколько секунд — не закрывайте приложение.</p>}
+          {stage === "paying" && <p className="small muted">Оформляем покупку. Обычно это занимает несколько секунд — не закрывайте приложение.</p>}
         </div>
       </Sheet>
     </article>
@@ -170,7 +163,7 @@ function Gallery({ id, types }: { id: number; types: string[] }) {
       </div>
       {type && (loading ? <p className="small muted">Загружаем изображение…</p>
         : src[type] ? <img className="inventory" src={src[type]!} alt={IMAGE_TYPE_LABELS[type]} />
-        : <p className="small muted">LZT.Market не предоставил изображение для этого раздела.</p>)}
+        : <p className="small muted">Изображение для этого раздела недоступно.</p>)}
     </section>
   );
 }

@@ -98,7 +98,7 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
     throw lztToHttp(e);
   }
   if (profile.currency && profile.currency !== "rub") {
-    throw new HttpError(503, "lzt_currency", "Покупки временно недоступны: валюта аккаунта LZT.Market должна быть RUB");
+    throw new HttpError(503, "lzt_currency", "Покупки временно недоступны, попробуйте позже");
   }
 
   // 1. Fresh lot data.
@@ -171,10 +171,10 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
 function lztToHttp(e: unknown): HttpError | unknown {
   if (e instanceof LztError) {
     if (e.kind === "http" && e.status === 404) return new HttpError(404, "not_found", "Предложение не найдено или снято с продажи");
-    if (e.kind === "unavailable" || e.kind === "timeout") return new HttpError(503, "lzt_down", "LZT.Market сейчас не отвечает, попробуйте через минуту");
-    if (e.kind === "rate_limited") return new HttpError(503, "busy", "Маркет перегружен, повторите через несколько секунд");
-    if (e.kind === "config" || (e.kind === "http" && e.status === 401)) return new HttpError(503, "not_configured", "Интеграция с LZT.Market не настроена");
-    return new HttpError(502, "upstream", "LZT.Market временно недоступен, попробуйте позже");
+    if (e.kind === "unavailable" || e.kind === "timeout") return new HttpError(503, "lzt_down", "Покупки временно недоступны, попробуйте через минуту");
+    if (e.kind === "rate_limited") return new HttpError(503, "busy", "Сервис перегружен, повторите через несколько секунд");
+    if (e.kind === "config" || (e.kind === "http" && e.status === 401)) return new HttpError(503, "not_configured", "Покупки временно недоступны");
+    return new HttpError(502, "upstream", "Покупки временно недоступны, попробуйте позже");
   }
   return e;
 }
@@ -196,7 +196,7 @@ export async function advanceOrder(orderId: string): Promise<OrderRow> {
       // away. If that request died before sending anything to LZT the order
       // stays reserved; nothing was sent, so it is safe to refund.
       if (order.attempts === 0 && age > STALE_RESERVED_MS) {
-        await refund(order, "abandoned", "Покупка прервана до обращения к LZT.Market");
+        await refund(order, "abandoned", "Покупка прервана, средства возвращены");
       } else {
         await executeBuy(order);
       }
@@ -241,12 +241,12 @@ async function executeBuy(order: OrderRow) {
   const e = lastError;
   if (e instanceof LztError && (e.kind === "config" || (e.kind === "rate_limited" && e.status === null))) {
     // Never left our server.
-    await refund(order, e.kind, e.kind === "config" ? "Интеграция не настроена" : "Маркет перегружен, средства возвращены");
+    await refund(order, e.kind, e.kind === "config" ? "Покупки временно недоступны, средства возвращены" : "Сервис перегружен, средства возвращены");
     return;
   }
   if (e instanceof LztError && e.has("retry_request")) {
     // LZT kept asking to retry: the lot was not bought, but check before refunding.
-    await rpc("hm_account_mark_pending", { p_order_id: order.id, p_code: "retry_timeout", p_message: "LZT.Market не завершил проверку лота" });
+    await rpc("hm_account_mark_pending", { p_order_id: order.id, p_code: "retry_timeout", p_message: "Проверка лота не завершилась" });
     await verify(await loadOrder(order.id), true);
     return;
   }
@@ -348,7 +348,7 @@ function humanReason(e: LztError): string {
   if (t.includes("price")) return "Цена лота изменилась у продавца";
   if (t.includes("money") || t.includes("средств")) return "Покупка временно недоступна";
   if (t.includes("not found")) return "Лот не найден";
-  return e.errors[0] ?? "LZT.Market отклонил покупку";
+  return "Покупка не состоялась";
 }
 
 /** Called by cron / admin: drives every unfinished order. */
