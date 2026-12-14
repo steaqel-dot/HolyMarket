@@ -1,12 +1,7 @@
 -- Runs every minute: finishes purchases whose outcome was unknown (LZT timeout
 -- or 5xx) and refunds reservations that were never sent. Project-specific, so
--- it is not a migration. Replace <PROJECT_REF> and <CRON_SECRET> (the same
--- value as the CRON_SECRET secret of the `api` function) before running.
-
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-
-select vault.create_secret('<CRON_SECRET>', 'hm_cron_secret', 'Shared secret for /api/cron/reconcile');
+-- it is not a migration. Replace <PROJECT_REF> before running. The secret is
+-- created by migration 20261214120200_cron_secret.sql.
 
 select cron.schedule(
   'hm-reconcile-account-orders',

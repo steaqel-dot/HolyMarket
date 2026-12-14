@@ -63,7 +63,7 @@ alter table public.app_settings enable row level security;
 
 -- ------------------------------------------------------------ helpers
 create or replace function public.hm_touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   new.updated_at := now();
   return new;

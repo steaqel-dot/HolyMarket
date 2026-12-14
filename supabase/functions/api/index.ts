@@ -7,6 +7,7 @@ import * as admin from "./lib/admin.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
+import { rpc } from "./lib/db.ts";
 
 function routePath(url: URL): string {
   // Supabase passes /api/... (or /functions/v1/api/... locally).
@@ -33,7 +34,7 @@ export async function handle(req: Request): Promise<Response> {
   try {
     // ---- cron (pg_cron → pg_net), shared secret
     if (path === "/cron/reconcile" && m === "POST") {
-      const secret = Deno.env.get("CRON_SECRET") ?? "";
+      const secret = Deno.env.get("CRON_SECRET") || (await rpc<string | null>("hm_cron_secret", {}) ?? "");
       if (!timingSafeEqual(req.headers.get("x-cron-secret") ?? "", secret)) throw new HttpError(401, "unauthorized", "Bad secret");
       return json(req, await reconcileAll(20));
     }
