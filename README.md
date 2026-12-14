@@ -97,11 +97,11 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
    | `LZT_API_TOKEN` | токен LZT с правом `market` |
    | `CREDENTIALS_KEY` | 32 случайных байта в base64: `openssl rand -base64 32` |
    | `ADMIN_TELEGRAM_IDS` | Telegram ID администраторов через запятую |
-   | `CRON_SECRET` | случайная строка для фоновой сверки |
+   | `CRON_SECRET` | необязательно: по умолчанию секрет генерируется в Vault миграцией |
    | `ALLOWED_ORIGINS` | необязательно: домен Mini App вместо `*` |
 
 3. **Функция:** `supabase functions deploy api` (в `config.toml` выключен `verify_jwt`: функция сама проверяет `initData`).
-4. **Фоновая сверка:** выполнить `supabase/setup/cron.sql`, подставив ref проекта и `CRON_SECRET`.
+4. **Фоновая сверка:** выполнить `supabase/setup/cron.sql`, подставив ref проекта (секрет уже создан миграцией).
 5. **Mini App:** включить GitHub Pages (Source: GitHub Actions) и задать переменную репозитория
    `VITE_API_URL=https://<ref>.supabase.co/functions/v1/api`. Либо `cd web && npm ci && npm run build`
    и выложить `web/dist` на любой HTTPS‑хостинг.
