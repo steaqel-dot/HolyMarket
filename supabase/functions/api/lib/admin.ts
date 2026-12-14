@@ -2,7 +2,7 @@
 
 import { db, dbErrorCode, rpc } from "./db.ts";
 import { HttpError, intParam, readJson } from "./http.ts";
-import { asHttp, lzt, lztProfile } from "./lzt.ts";
+import { asHttp, LztError, lzt, lztProfile } from "./lzt.ts";
 import { costRub, type LztItem } from "./mapper.ts";
 import { normalizeRule, type PricingRule, validateRule } from "./pricing.ts";
 import { advanceOrder, pricingRule, reconcileAll } from "./purchase.ts";
@@ -32,6 +32,31 @@ export async function overview() {
     lztError = (e as Error).message;
   }
   return { stats: { day: d, month: m, all: a }, errors24h: errors24h ?? 0, lzt: lztAccount, lztError };
+}
+
+const LZT_CURRENCIES = new Set(["rub", "uah", "kzt", "byn", "usd", "eur", "gbp", "cny", "try", "jpy", "brl"]);
+
+/** Changes the currency of the marketplace's LZT account (PUT /me). */
+export async function setLztCurrency(req: Request) {
+  const body = await readJson<{ currency?: unknown }>(req);
+  const currency = String(body.currency ?? "").toLowerCase();
+  if (!LZT_CURRENCIES.has(currency)) throw new HttpError(400, "bad_request", "Неизвестная валюта");
+  try {
+    await lzt("/me", { method: "PUT", body: { user: { currency } }, waitForSlotMs: 5000 });
+  } catch (e) {
+    if (e instanceof LztError && e.kind === "http" && e.status && e.status < 500 && e.status !== 404) {
+      throw new HttpError(409, "lzt_rejected", `LZT.Market отказал: ${e.errors[0] ?? `HTTP ${e.status}`}`);
+    }
+    asHttp(e);
+  }
+  // Re-read the profile: report what LZT actually has now, not what we asked for.
+  const p = await lztProfile(true);
+  if (p.currency !== currency) {
+    throw new HttpError(502, "upstream", `LZT.Market не сменил валюту: сейчас ${p.currency.toUpperCase()}`);
+  }
+  // Card availability (canBuyItem) depends on our LZT balance: drop cached lots.
+  await db().from("lzt_cache").delete().like("key", "item:%");
+  return { lzt: { username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub" } };
 }
 
 export async function listOrders(url: URL) {

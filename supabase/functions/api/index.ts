@@ -79,6 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
       if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
+      if (path === "/admin/lzt/currency" && m === "PUT") return json(req, await admin.setLztCurrency(req));
       if (path === "/admin/orders" && m === "GET") return json(req, await admin.listOrders(url));
       if (path === "/admin/orders/reconcile" && m === "POST") return json(req, await admin.reconcileEverything());
       if ((match = path.match(new RegExp(`^/admin/orders/${UUID}$`))) && m === "GET") return json(req, await admin.orderDetail(match[1]));

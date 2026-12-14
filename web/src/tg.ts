@@ -17,6 +17,7 @@ interface WebApp {
   setHeaderColor?(c: string): void; setBackgroundColor?(c: string): void;
   onEvent(e: string, cb: () => void): void;
   showAlert?(m: string): void;
+  showConfirm?(m: string, cb: (ok: boolean) => void): void;
   openLink?(u: string): void;
   isVersionAtLeast?(v: string): boolean;
   disableVerticalSwipes?(): void;
@@ -53,4 +54,10 @@ export function setupTheme() {
   wa?.ready();
   wa?.expand();
   try { wa?.disableVerticalSwipes?.(); } catch { /* not supported */ }
+}
+
+/** Native Telegram confirm dialog; window.confirm in a browser. */
+export function confirmDialog(message: string): Promise<boolean> {
+  if (wa?.showConfirm && wa.isVersionAtLeast?.("6.2")) return new Promise((r) => wa!.showConfirm!(message, r));
+  return Promise.resolve(window.confirm(message));
 }

@@ -3,6 +3,7 @@ import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
 import { dateTime, rub } from "../format";
 import { Notice, Rows, Sheet, toast } from "../ui/kit";
+import { confirmDialog } from "../tg";
 
 type Tab = "overview" | "orders" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
@@ -49,6 +50,7 @@ interface Stats { completed_count: number; revenue: number; cost: number; profit
 function Overview() {
   const { data, error, reload } = useLoad<{ stats: Record<"day" | "month" | "all", Stats>; errors24h: number; lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean } | null; lztError: string | null }>("/admin/overview");
   const [busy, setBusy] = useState(false);
+  const [busyCur, setBusyCur] = useState(false);
   if (error) return <Notice title="Ошибка" text={error.message} action="Повторить" onAction={reload} />;
   if (!data) return <Rows n={3} />;
   const periods: [string, Stats][] = [["24 часа", data.stats.day], ["30 дней", data.stats.month], ["Всё время", data.stats.all]];
@@ -72,9 +74,17 @@ function Overview() {
             <div><dt>Пользователь</dt><dd>{data.lzt.username}</dd></div>
             <div><dt>Баланс</dt><dd>{data.lzt.balance} {data.lzt.currency.toUpperCase()}</dd></div>
             <div><dt>В холде</dt><dd>{data.lzt.hold}</dd></div>
-            <div><dt>Валюта</dt><dd className={data.lzt.currencyOk ? "" : "neg"}>{data.lzt.currencyOk ? "RUB — ок" : `${data.lzt.currency} — переключите на RUB, иначе покупки заблокированы`}</dd></div>
+            <div><dt>Валюта</dt><dd className={data.lzt.currencyOk ? "" : "neg"}>{data.lzt.currencyOk ? "RUB — ок" : `${data.lzt.currency.toUpperCase()} — покупки заблокированы`}</dd></div>
           </dl>
         ) : <div className="alert">LZT.Market недоступен: {data.lztError}</div>}
+        {data.lzt && !data.lzt.currencyOk && (
+          <button className="btn" disabled={busyCur} onClick={async () => {
+            if (!await confirmDialog("Переключить валюту аккаунта LZT.Market на RUB? Баланс LZT будет показываться в рублях.")) return;
+            setBusyCur(true);
+            try { await api("/admin/lzt/currency", { method: "PUT", body: { currency: "rub" } }); toast("Валюта LZT.Market: RUB"); reload(); }
+            catch (e) { toast((e as ApiError).message, "err"); } finally { setBusyCur(false); }
+          }}>{busyCur ? "Переключаем…" : "Переключить валюту LZT на RUB"}</button>
+        )}
       </section>
       <section className="band">
         <dl className="specs">
