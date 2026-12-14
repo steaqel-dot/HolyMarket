@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
 import { dateTime, rub } from "../format";
-import { Notice, Rows, Sheet, toast } from "../ui/kit";
+import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { confirmDialog } from "../tg";
 
-type Tab = "overview" | "orders" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "orders", label: "Заказы" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -25,6 +25,7 @@ export function Admin({ nav }: { nav: Nav }) {
       </div>
       {tab === "overview" && <Overview />}
       {tab === "orders" && <OrdersAdmin />}
+      {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}
       {tab === "pricing" && <Pricing />}
       {tab === "hidden" && <Hidden />}
@@ -48,7 +49,7 @@ function useLoad<T>(path: string | null) {
 // ------------------------------------------------------------ overview
 interface Stats { completed_count: number; revenue: number; cost: number; profit: number; refunded_count: number; in_progress_count: number }
 function Overview() {
-  const { data, error, reload } = useLoad<{ stats: Record<"day" | "month" | "all", Stats>; errors24h: number; lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean } | null; lztError: string | null }>("/admin/overview");
+  const { data, error, reload } = useLoad<{ stats: Record<"day" | "month" | "all", Stats>; errors24h: number; lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean } | null; lztError: string | null; funds?: { owedRub: number; unmatchedPayments: number } }>("/admin/overview");
   const [busy, setBusy] = useState(false);
   const [busyCur, setBusyCur] = useState(false);
   if (error) return <Notice title="Ошибка" text={error.message} action="Повторить" onAction={reload} />;
@@ -91,6 +92,8 @@ function Overview() {
           <div><dt>В обработке</dt><dd>{data.stats.all.in_progress_count}</dd></div>
           <div><dt>Возвратов (30 дней)</dt><dd>{data.stats.month.refunded_count}</dd></div>
           <div><dt>Ошибок API за 24 ч</dt><dd>{data.errors24h}</dd></div>
+          {data.funds && <div><dt>Должны покупателям</dt><dd>{rub(Number(data.funds.owedRub))}</dd></div>}
+          {data.funds && data.funds.unmatchedPayments > 0 && <div><dt>Неопознанных платежей</dt><dd className="neg">{data.funds.unmatchedPayments}</dd></div>}
         </dl>
         <button className="btn ghost" disabled={busy} onClick={async () => {
           setBusy(true);
@@ -292,7 +295,7 @@ function Users() {
   useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 400); return () => clearTimeout(t); }, [q]);
   return (
     <section className="band">
-      <p className="muted">Платёжный провайдер не подключён, поэтому баланс пополняется здесь вручную. Каждая операция записывается в журнал.</p>
+      <p className="muted">Ручная корректировка баланса. Пополнения через TON зачисляются автоматически (раздел «Платежи»). Каждая операция записывается в журнал.</p>
       <input id="users-q" type="search" placeholder="@username или Telegram ID" value={q} onChange={(e) => setQ(e.target.value)} />
       {error ? <p className="alert">{error.message}</p> : !data ? <Rows n={3} /> : (
         <div className="list flush">
@@ -324,6 +327,144 @@ function Users() {
         </>}
       </Sheet>
     </section>
+  );
+}
+
+// ------------------------------------------------------------ payments
+interface PayCfg { deposits: { address: string; minRub: number; maxRub: number }; alerts: { lowBalanceRub: number } }
+interface ChainPayment {
+  id: number; asset: "ton" | "usdt"; amount: string; from: string | null; comment: string | null; code: string | null;
+  status: "credited" | "unmatched" | "manual_credited" | "ignored"; note: string | null; credited_rub: number | null;
+  occurred_at: string; txHash: string; users: { telegram_id: number; username: string | null } | null;
+}
+interface AdminInvoice { id: string; code: string; asset: string; amount: string; amount_rub: number; status: string; credited_rub: number | null; created_at: string; users: { telegram_id: number; username: string | null } | null }
+const PAY_STATUS: Record<string, string> = { credited: "Зачислен", unmatched: "Не опознан", manual_credited: "Зачислен вручную", ignored: "Отклонён" };
+const PAY_CLASS: Record<string, string> = { credited: "completed", manual_credited: "completed", unmatched: "processing", ignored: "refunded" };
+
+function Payments() {
+  const cfg = useLoad<PayCfg>("/admin/payments/config");
+  const [status, setStatus] = useState("unmatched");
+  const [page, setPage] = useState(1);
+  const list = useLoad<{ payments: ChainPayment[]; invoices: AdminInvoice[]; hasNextPage: boolean }>(`/admin/payments?page=${page}${status ? `&status=${status}` : ""}`);
+  const [form, setForm] = useState({ address: "", minRub: "", maxRub: "", lowBalanceRub: "" });
+  const [busy, setBusy] = useState(false);
+  const [sel, setSel] = useState<ChainPayment | null>(null);
+  useEffect(() => {
+    if (cfg.data) setForm({ address: cfg.data.deposits.address, minRub: String(cfg.data.deposits.minRub), maxRub: String(cfg.data.deposits.maxRub), lowBalanceRub: String(cfg.data.alerts.lowBalanceRub) });
+  }, [cfg.data]);
+  const num = (v: string) => v.replace(",", ".").replace(/[^\d.]/g, "");
+
+  return (
+    <>
+      <section className="band">
+        <h2>Приём платежей</h2>
+        <p className="muted">Покупатели платят USD₮ или TON на ваш кошелёк. Сервер знает только публичный адрес и следит за входящими переводами — отправить деньги с кошелька он не может.</p>
+        {cfg.error ? <p className="alert">{cfg.error.message}</p> : !cfg.data ? <Rows n={2} /> : <>
+          <label className="field" htmlFor="pay-addr"><span>Адрес TON-кошелька магазина</span>
+            <input id="pay-addr" value={form.address} placeholder="UQ… — пусто, чтобы выключить пополнение" onChange={(e) => setForm({ ...form, address: e.target.value.trim() })} /></label>
+          <label className="field" htmlFor="pay-min"><span>Минимальное пополнение, ₽</span>
+            <input id="pay-min" inputMode="decimal" value={form.minRub} onChange={(e) => setForm({ ...form, minRub: num(e.target.value) })} /></label>
+          <label className="field" htmlFor="pay-max"><span>Максимальное пополнение, ₽</span>
+            <input id="pay-max" inputMode="decimal" value={form.maxRub} onChange={(e) => setForm({ ...form, maxRub: num(e.target.value) })} /></label>
+          <label className="field" htmlFor="pay-low"><span>Уведомлять, когда баланс LZT ниже, ₽</span>
+            <input id="pay-low" inputMode="decimal" value={form.lowBalanceRub} onChange={(e) => setForm({ ...form, lowBalanceRub: num(e.target.value) })} /></label>
+          <button className="btn" disabled={busy} onClick={async () => {
+            if (form.address && form.address !== cfg.data!.deposits.address && !await confirmDialog(`Принимать платежи на ${form.address}? Проверьте адрес: переводы на чужой адрес не вернуть.`)) return;
+            setBusy(true);
+            try {
+              await api("/admin/payments/config", { method: "PUT", body: {
+                deposits: { address: form.address, minRub: Number(form.minRub), maxRub: Number(form.maxRub) },
+                alerts: { lowBalanceRub: Number(form.lowBalanceRub) },
+              } });
+              toast("Настройки сохранены"); cfg.reload();
+            } catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
+          }}>{busy ? "Сохраняем…" : "Сохранить"}</button>
+          <p className="small muted">LZT.Market не даёт пополнять баланс через API — держите на нём запас сами. Уведомления приходят администраторам от бота (нужно один раз нажать /start).</p>
+        </>}
+      </section>
+
+      <div className="chips scroll band">
+        {[["unmatched", "Не опознаны"], ["", "Все"], ["credited", "Зачислены"], ["manual_credited", "Вручную"], ["ignored", "Отклонены"]].map(([k, v]) => (
+          <button key={k} className={k === status ? "chip on" : "chip"} onClick={() => { setStatus(k); setPage(1); }}>{v}</button>
+        ))}
+        <button className="chip" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { const r = await api<{ seen: number; credited: number; skipped?: string }>("/admin/payments/scan", { method: "POST" }); toast(r.skipped === "not_configured" ? "Адрес не задан" : `Новых переводов: ${r.seen}, зачислено: ${r.credited}`); list.reload(); }
+          catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
+        }}>↻ Проверить сеть</button>
+      </div>
+      {list.error ? <Notice title="Ошибка" text={list.error.message} action="Повторить" onAction={list.reload} /> : !list.data ? <Rows n={3} /> : (
+        <>
+          {list.data.payments.length === 0 ? <p className="band muted">Платежей нет.</p> : (
+            <div className="list">
+              {list.data.payments.map((p) => (
+                <button key={p.id} className="row" onClick={() => setSel(p)}>
+                  <div className="row-main">
+                    <div className="row-title">{p.amount} {p.asset === "usdt" ? "USD₮" : "TON"}{p.code ? ` · ${p.code}` : p.comment ? ` · «${p.comment.slice(0, 24)}»` : ""}</div>
+                    <div className="row-meta"><span className={`status ${PAY_CLASS[p.status]}`}>{PAY_STATUS[p.status]}</span><span className="muted">{p.users?.username ? `@${p.users.username}` : p.users?.telegram_id ?? ""} {dateTime(p.occurred_at)}</span></div>
+                  </div>
+                  <div className="row-price">{p.credited_rub ? `+${rub(Number(p.credited_rub))}` : ""}</div>
+                </button>
+              ))}
+              <Pager page={page} hasNext={list.data.hasNextPage} setPage={setPage} />
+            </div>
+          )}
+          <h2 className="band">Последние счета</h2>
+          {list.data.invoices.length === 0 ? <p className="band muted">Счетов нет.</p> : (
+            <div className="list">
+              {list.data.invoices.map((i) => (
+                <div key={i.id} className="row static">
+                  <div className="row-main">
+                    <div className="row-title">{i.amount} {i.asset === "usdt" ? "USD₮" : "TON"} · {i.code}</div>
+                    <div className="row-meta"><span className={`status ${i.status === "paid" ? "completed" : i.status === "pending" ? "processing" : "refunded"}`}>{i.status === "paid" ? "Оплачен" : i.status === "pending" ? "Ожидает" : "Истёк"}</span><span className="muted">{i.users?.username ? `@${i.users.username}` : i.users?.telegram_id} · {dateTime(i.created_at)}</span></div>
+                  </div>
+                  <div className="row-price">{rub(Number(i.amount_rub))}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      <PaymentSheet p={sel} onClose={() => { setSel(null); list.reload(); }} />
+    </>
+  );
+}
+
+function PaymentSheet({ p, onClose }: { p: ChainPayment | null; onClose: () => void }) {
+  const [tg, setTg] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setTg(""); setAmount(""); }, [p?.id]);
+  if (!p) return null;
+  return (
+    <Sheet open onClose={onClose} title="Платёж">
+      <dl className="specs">
+        <div><dt>Сумма</dt><dd>{p.amount} {p.asset === "usdt" ? "USD₮" : "TON"}</dd></div>
+        <div><dt>Статус</dt><dd>{PAY_STATUS[p.status]}</dd></div>
+        <div><dt>Отправитель</dt><dd className="mono">{p.from ?? "—"}</dd></div>
+        <div><dt>Комментарий</dt><dd>{p.comment ?? "—"}</dd></div>
+        {p.note && <div><dt>Примечание</dt><dd>{p.note}</dd></div>}
+        <div><dt>Транзакция</dt><dd className="mono">{p.txHash} <Copy value={p.txHash} /></dd></div>
+      </dl>
+      {p.status === "unmatched" && <>
+        <p className="small muted">Зачислите вручную, если знаете, чей это платёж. Один платёж можно зачислить только один раз.</p>
+        <label className="field" htmlFor="pc-tg"><span>Telegram ID покупателя</span>
+          <input id="pc-tg" inputMode="numeric" value={tg} onChange={(e) => setTg(e.target.value.replace(/\D/g, ""))} /></label>
+        <label className="field" htmlFor="pc-amount"><span>Зачислить, ₽</span>
+          <input id="pc-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} /></label>
+        <button className="btn wide" disabled={busy || !tg || !Number(amount)} onClick={async () => {
+          setBusy(true);
+          try { await api(`/admin/payments/${p.id}/credit`, { method: "POST", body: { telegramId: Number(tg), amountRub: Number(amount) } }); toast("Зачислено"); onClose(); }
+          catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
+        }}>Зачислить</button>
+        <button className="btn ghost wide" disabled={busy} onClick={async () => {
+          if (!await confirmDialog("Отклонить платёж? Он останется в журнале со статусом «Отклонён».")) return;
+          setBusy(true);
+          try { await api(`/admin/payments/${p.id}/ignore`, { method: "POST", body: {} }); toast("Отклонён"); onClose(); }
+          catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
+        }}>Отклонить</button>
+      </>}
+    </Sheet>
   );
 }
 

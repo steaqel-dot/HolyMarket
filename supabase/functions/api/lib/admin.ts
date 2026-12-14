@@ -7,6 +7,7 @@ import { costRub, type LztItem } from "./mapper.ts";
 import { normalizeRule, type PricingRule, validateRule } from "./pricing.ts";
 import { advanceOrder, pricingRule, reconcileAll } from "./purchase.ts";
 import type { AppUser } from "./auth.ts";
+import { liabilities } from "./deposits.ts";
 
 const PAGE = 30;
 
@@ -31,7 +32,12 @@ export async function overview() {
   } catch (e) {
     lztError = (e as Error).message;
   }
-  return { stats: { day: d, month: m, all: a }, errors24h: errors24h ?? 0, lzt: lztAccount, lztError };
+  const owed = await liabilities();
+  const { count: unmatched } = await db().from("chain_payments").select("id", { count: "exact", head: true }).eq("status", "unmatched");
+  return {
+    stats: { day: d, month: m, all: a }, errors24h: errors24h ?? 0, lzt: lztAccount, lztError,
+    funds: { owedRub: owed, unmatchedPayments: unmatched ?? 0 },
+  };
 }
 
 const LZT_CURRENCIES = new Set(["rub", "uah", "kzt", "byn", "usd", "eur", "gbp", "cny", "try", "jpy", "brl"]);

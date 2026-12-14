@@ -19,6 +19,7 @@ type Lot = {
 };
 const lots = new Map<number, Lot>();
 const calls: string[] = [];
+let lztBalance = "9999";
 function lot(id: number, buy: Lot["buy"], origin = "personal", price = 100) {
   lots.set(id, { item_id: id, rub_price: price, item_origin: origin, state: "active", buy });
 }
@@ -39,7 +40,7 @@ const lztServer = Deno.serve({ port: 54400, onListen() {} }, async (req) => {
   const u = new URL(req.url);
   calls.push(`${req.method} ${u.pathname}`);
   if (req.headers.get("authorization") !== "Bearer test-lzt-token") return Response.json({ errors: ["Invalid token"] }, { status: 401 });
-  if (u.pathname === "/me") return Response.json({ user: { user_id: OUR_LZT_ID, username: "shop", balance: "9999", hold: "0", currency: "rub" } });
+  if (u.pathname === "/me") return Response.json({ user: { user_id: OUR_LZT_ID, username: "shop", balance: lztBalance, hold: "0", currency: "rub" } });
   if (u.pathname === "/steam") {
     assert(u.searchParams.getAll("origin[]").includes("personal"));
     assert(!u.searchParams.getAll("origin[]").includes("stealer"));
@@ -214,6 +215,19 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
     const r = await call(U, "POST", "/accounts/purchase", { itemId: 2001, expectedPrice: 5750, idempotencyKey: key16() });
     assertEquals(r.status, 402);
     assertEquals(await balance(U), 655);
+  });
+
+  await t.step("shop LZT balance too low → 503 before the buyer is charged", async () => {
+    lztBalance = "50";
+    await sql("delete from lzt_cache where key='lzt:me'");
+    const before = await balance(U);
+    const r = await call(U, "POST", "/accounts/purchase", { itemId: 1006, expectedPrice: 115, idempotencyKey: key16() });
+    assertEquals(r.status, 503);
+    assertEquals(r.body.error.code, "lzt_funds");
+    assertEquals(await balance(U), before);
+    assertEquals(calls.filter((c) => c === "POST /1006/fast-buy").length, 0);
+    lztBalance = "9999";
+    await sql("delete from lzt_cache where key='lzt:me'");
   });
 
   await t.step("stolen-origin lot cannot be bought even by id", async () => {

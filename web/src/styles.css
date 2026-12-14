@@ -305,3 +305,7 @@ pre.body { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(
   background: var(--ink); color: var(--bg); font-weight: 500; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.25);
 }
 .toast.err { background: var(--neg); color: #fff; }
+
+/* top-up */
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-all; }
+.hero .btn.small { margin-top: 12px; }

@@ -8,6 +8,13 @@
   only inside the test: success, `retry_request`, sold, timeout-but-bought,
   5xx with grace period then refund, price change, insufficient funds,
   forbidden origins, foreign orders, admin settings and stats.
+* `deposit_atomicity.sh` — top-up money functions: idempotent invoices, 20
+  parallel copies of one transfer credited once, underpay, wrong coin,
+  unknown code, late payment rate, parallel manual credit, expiry.
+* `deposit_flow.test.ts` — the real `api` function with a local stand-in for
+  tonapi: ton_proof (real Ed25519 signature, wrong domain/payload/key),
+  USD₮ and TON invoices and transfer payloads, fake jettons, in-progress
+  events, rescans, unmatched payments and manual credit.
 * `pricing.test.ts` — markup and price-filter translation.
 
 ## Running locally

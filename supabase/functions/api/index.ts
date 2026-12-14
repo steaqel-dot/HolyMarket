@@ -4,6 +4,7 @@
 
 import * as accounts from "./lib/accounts.ts";
 import * as admin from "./lib/admin.ts";
+import * as deposits from "./lib/deposits.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -36,7 +37,10 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/cron/reconcile" && m === "POST") {
       const secret = Deno.env.get("CRON_SECRET") || (await rpc<string | null>("hm_cron_secret", {}) ?? "");
       if (!timingSafeEqual(req.headers.get("x-cron-secret") ?? "", secret)) throw new HttpError(401, "unauthorized", "Bad secret");
-      return json(req, await reconcileAll(20));
+      const orders = await reconcileAll(20);
+      let scan: unknown = null;
+      try { scan = await deposits.scanDeposits(); } catch (e) { console.error("deposit scan", e); scan = { error: String(e) }; }
+      return json(req, { ...orders, deposits: scan });
     }
 
     if (path === "/health") return json(req, { ok: true });
@@ -55,6 +59,15 @@ export async function handle(req: Request): Promise<Response> {
       });
     }
     if (path === "/balance/history" && m === "GET") return json(req, await accounts.balanceHistory(user));
+
+    // ---- wallet & top-ups (TON / USD₮)
+    if (path === "/wallet" && m === "GET") return json(req, await deposits.walletInfo(user));
+    if (path === "/wallet" && m === "DELETE") return json(req, await deposits.unlinkWallet(user));
+    if (path === "/wallet/proof-payload" && m === "POST") return json(req, await deposits.proofPayload(user));
+    if (path === "/wallet/link" && m === "POST") return json(req, await deposits.linkWallet(req, user));
+    if (path === "/deposits" && m === "POST") return json(req, await deposits.createInvoice(req, user));
+    if (path === "/deposits" && m === "GET") return json(req, await deposits.listInvoices(user));
+    if ((match = path.match(new RegExp(`^/deposits/${UUID}$`))) && m === "GET") return json(req, await deposits.getInvoice(match[1], user));
 
     // ---- accounts
     if (path === "/accounts/games" && m === "GET") return json(req, await accounts.games(url));
@@ -80,6 +93,12 @@ export async function handle(req: Request): Promise<Response> {
       requireAdmin(user);
       if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
       if (path === "/admin/lzt/currency" && m === "PUT") return json(req, await admin.setLztCurrency(req));
+      if (path === "/admin/payments/config" && m === "GET") return json(req, await deposits.adminGetConfig());
+      if (path === "/admin/payments/config" && m === "PUT") return json(req, await deposits.adminPutConfig(req, user));
+      if (path === "/admin/payments" && m === "GET") return json(req, await deposits.adminPayments(url));
+      if (path === "/admin/payments/scan" && m === "POST") return json(req, await deposits.scanDeposits());
+      if ((match = path.match(/^\/admin\/payments\/(\d{1,15})\/credit$/)) && m === "POST") return json(req, await deposits.adminCreditPayment(req, Number(match[1]), user));
+      if ((match = path.match(/^\/admin\/payments\/(\d{1,15})\/ignore$/)) && m === "POST") return json(req, await deposits.adminIgnorePayment(req, Number(match[1]), user));
       if (path === "/admin/orders" && m === "GET") return json(req, await admin.listOrders(url));
       if (path === "/admin/orders/reconcile" && m === "POST") return json(req, await admin.reconcileEverything());
       if ((match = path.match(new RegExp(`^/admin/orders/${UUID}$`))) && m === "GET") return json(req, await admin.orderDetail(match[1]));

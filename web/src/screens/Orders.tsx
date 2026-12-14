@@ -33,6 +33,7 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
       <div className="hero band">
         <h1>Мои покупки</h1>
         <p className="balance-big">{rub(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
+        <button className="btn small" onClick={() => nav.push({ name: "topup" })}>Пополнить</button>
       </div>
       <div className="segment band" role="tablist">
         <button role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Заказы</button>

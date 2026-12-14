@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Me, type Meta } from "./api";
 import { rub } from "./format";
 import { inTelegram } from "./tg";
-import { Notice, ToastHost, useBackButton } from "./ui/kit";
+import { Notice, Rows, ToastHost, useBackButton } from "./ui/kit";
 import { Catalog } from "./screens/Catalog";
 import { ItemScreen } from "./screens/Item";
 import { Orders } from "./screens/Orders";
 import { OrderScreen } from "./screens/Order";
 import { Admin } from "./screens/Admin";
 
+// TON Connect is heavy: load it only when the top-up screen opens.
+const TopUp = lazy(() => import("./screens/TopUp"));
+
 export type Route =
   | { name: "catalog" }
   | { name: "item"; id: number }
   | { name: "orders" }
   | { name: "order"; id: string }
-  | { name: "admin" };
+  | { name: "admin" }
+  | { name: "topup" };
 
 export interface Nav {
   push(r: Route): void;
@@ -110,5 +114,6 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "orders": return <Orders nav={nav} active={active} />;
     case "order": return <OrderScreen id={r.id} nav={nav} active={active} />;
     case "admin": return nav.me?.isAdmin ? <Admin nav={nav} /> : null;
+    case "topup": return <Suspense fallback={<Rows n={3} />}><TopUp nav={nav} active={active} /></Suspense>;
   }
 }

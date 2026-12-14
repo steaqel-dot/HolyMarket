@@ -17,6 +17,7 @@ import { encryptJson } from "./crypto.ts";
 import { LztError, lzt, lztProfile } from "./lzt.ts";
 import { costRub, extractCredentials, type LztItem, snapshotOf, toDetail } from "./mapper.ts";
 import { DEFAULT_RULE, normalizeRule, type PricingRule, priceFor } from "./pricing.ts";
+import { notifyAdmins } from "./notify.ts";
 
 const BUY_RETRY_WINDOW_MS = Number(Deno.env.get("LZT_BUY_RETRY_WINDOW_MS") ?? 40_000);   // keep well under the Edge Function wall-clock limit
 const LEASE_SECONDS = 120;
@@ -108,6 +109,21 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
   // 2. Price check.
   if (price !== input.expectedPrice) {
     throw new HttpError(409, "price_changed", "Цена изменилась", { price });
+  }
+
+  // 2b. The shop's LZT balance must cover the lot. LZT has no API to top it
+  // up, so the admin keeps it funded; refuse before touching the buyer's money.
+  let lztBalance = Number(profile.balance);
+  if (!(lztBalance >= cost)) {
+    try { lztBalance = Number((await lztProfile(true)).balance); } catch { /* keep cached value */ }
+  }
+  if (!(lztBalance >= cost)) {
+    await notifyAdmins(
+      `HolyMarket: покупка лота #${input.itemId} не состоялась — на балансе LZT.Market ${lztBalance} ₽, ` +
+        `а лот стоит ${cost} ₽. Не хватает ${Math.ceil((cost - lztBalance) * 100) / 100} ₽. Пополните баланс LZT.`,
+      "lzt-insufficient", 600,
+    );
+    throw new HttpError(503, "lzt_funds", "Покупка временно недоступна, попробуйте позже");
   }
 
   // 3. Reserve funds.
@@ -287,6 +303,23 @@ async function complete(order: OrderRow, item: LztItem | null) {
     p_credentials_enc: creds ? await encryptJson(creds) : null,
     p_lzt_buyer: buyer,
   });
+  await checkLowLztBalance();
+}
+
+/** Alerts the admins when the LZT working balance falls below the threshold. */
+async function checkLowLztBalance() {
+  try {
+    const alerts = (await getSetting<{ lowBalanceRub?: number }>("lzt.alerts")) ?? {};
+    const threshold = Number(alerts.lowBalanceRub ?? 1000);
+    if (!(threshold > 0)) return;
+    const p = await lztProfile(true);
+    const bal = Number(p.balance);
+    if (Number.isFinite(bal) && bal < threshold) {
+      await notifyAdmins(`HolyMarket: на балансе LZT.Market осталось ${bal} ₽ (порог ${threshold} ₽). Пополните баланс, чтобы покупки не останавливались.`, "lzt-low", 3 * 3600);
+    }
+  } catch (e) {
+    console.error("low balance check", e);
+  }
 }
 
 async function refund(order: OrderRow, code: string, message: string) {
