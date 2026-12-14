@@ -52,7 +52,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
       <div className="item-hero band">
         <Mark mark={order.mark} image={order.image} size={64} />
         <div className="item-head">
-          <p className="muted small">{order.categoryTitle} · лот #{order.itemId} · {dateTime(order.createdAt)}</p>
+          <p className="muted small">{order.categoryTitle} · {dateTime(order.createdAt)}</p>
           <h1>{order.title}</h1>
           <p><span className={`status ${order.status}`}>{order.statusLabel}</span> <span className="muted">· {money(order.price)}</span></p>
         </div>
@@ -62,7 +62,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
         <div className="band"><div className="progress-note">
           <span className="pulse" aria-hidden="true" />
           <div>
-            <p>Проверяем покупку на LZT.Market</p>
+            <p>Проверяем покупку</p>
             <p className="small muted">Средства зарезервированы. Если лот не будет куплен, они вернутся на баланс автоматически.</p>
           </div>
         </div></div>
@@ -96,7 +96,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
               )}
             </div>
           ) : (
-            <Notice title="Данные ещё не получены" text="LZT.Market не вернул их сразу. Запросите повторно." />
+            <Notice title="Данные ещё не получены" text="Данные пришли не сразу. Запросите их повторно." />
           )}
 
           <div className="actions">

@@ -24,6 +24,13 @@ export const ORIGIN_LABELS: Record<string, string> = {
   self_registration: "Регистрация продавцом",
 };
 
+// Buyers must not see where lots come from: lines and links naming the
+// source marketplace are dropped from everything shown to them.
+export const SOURCE_RE = /lzt|lolz|zelenka|лолз|зеленк|маркет/i;
+export function scrubSource(text: string): string {
+  return text.split("\n").filter((l) => !SOURCE_RE.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function originAllowed(item: LztItem): boolean {
   return (ALLOWED_ORIGINS as readonly string[]).includes(String(item.item_origin ?? ""));
 }
@@ -191,7 +198,7 @@ export function toDetail(
   if (EMAIL_TYPES[String(item.email_type)]) includes.push(EMAIL_TYPES[String(item.email_type)]);
   if (item.steam_mfa === 1 || item.steam_mfa === true) includes.push("Steam Guard .maFile");
   const g = guaranteeOf(item);
-  if (g) includes.push(`Гарантия LZT.Market: ${g}`);
+  if (g) includes.push(`Гарантия: ${g}`);
   if (Number(item.category_id) === 24) includes.push("Код входа Telegram — запрашивается в «Мои покупки»");
 
   const description = String(item.descriptionPlain ?? item.description ?? "").trim() || null;
@@ -206,18 +213,17 @@ export function toDetail(
     const why = typeof raw.cannotBuyItemError === "string"
       ? raw.cannotBuyItemError.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim()
       : "";
-    unavailableReason = !why || /средств|balance|money|funds/i.test(why)
+    unavailableReason = !why || /средств|balance|money|funds/i.test(why) || SOURCE_RE.test(why)
       ? "Покупка временно недоступна, попробуйте позже"
       : why.slice(0, 200);
   }
 
-  const seller = item.seller && typeof item.seller === "object"
-    ? { name: String(item.seller.username ?? ""), soldCount: Number.isFinite(Number(item.seller.sold_items_count)) ? Number(item.seller.sold_items_count) : null }
-    : null;
+  // The source seller is never shown to buyers.
+  const seller = null;
 
   return {
     ...base,
-    description: description ? description.slice(0, 6000) : null,
+    description: description ? (scrubSource(description).slice(0, 6000) || null) : null,
     characteristics,
     includes,
     images: images(item),
@@ -270,7 +276,7 @@ export function extractCredentials(item: LztItem): Credentials | null {
     tempEmail: s(item.temp_email),
     accountLinks: Array.isArray(item.accountLinks)
       ? item.accountLinks
-        .filter((l: LztItem) => typeof l?.link === "string" && /^https:\/\//.test(l.link))
+        .filter((l: LztItem) => typeof l?.link === "string" && /^https:\/\//.test(l.link) && !SOURCE_RE.test(l.link) && !SOURCE_RE.test(String(l.text ?? "")))
         .map((l: LztItem) => ({ text: String(l.text ?? l.link), link: String(l.link) }))
       : [],
     fetchedAt: new Date().toISOString(),

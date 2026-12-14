@@ -6,7 +6,7 @@ import { haptic } from "../tg";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 const SLIDES = [
-  { kicker: "ГАРАНТИЯ LZT.MARKET", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", bg: "linear-gradient(120deg,#ff2bd6,#6d28ff 60%,#2f1a8a)", go: "catalog" },
+  { kicker: "ГАРАНТИЯ НА ЛОТЫ", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", bg: "linear-gradient(120deg,#ff2bd6,#6d28ff 60%,#2f1a8a)", go: "catalog" },
   { kicker: "МГНОВЕННАЯ ВЫДАЧА", title: "Логин и пароль —\nсразу после оплаты", cta: "Мои покупки", bg: "linear-gradient(120deg,#00c2ff,#6d28ff 65%,#2a1a6e)", go: "orders" },
   { kicker: "ПОПОЛНЕНИЕ", title: "Баланс в TON и USD₮\nза пару минут", cta: "Пополнить", bg: "linear-gradient(120deg,#3ddc84,#0ea5e9 55%,#1e2a78)", go: "topup" },
 ] as const;

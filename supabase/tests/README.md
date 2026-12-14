@@ -16,6 +16,7 @@
   USD₮ and TON invoices and transfer payloads, fake jettons, in-progress
   events, rescans, unmatched payments and manual credit.
 * `pricing.test.ts` — markup and price-filter translation.
+* `source_scrub.test.ts` — the source marketplace is not named to buyers.
 
 ## Running locally
 

@@ -5,7 +5,7 @@ import { db } from "./db.ts";
 import { decryptJson, encryptJson } from "./crypto.ts";
 import { HttpError, intParam, readJson } from "./http.ts";
 import { asHttp, cached, LztError, lzt } from "./lzt.ts";
-import { ALLOWED_ORIGINS, type Credentials, extractCredentials, type LztItem, toDetail, toListItem } from "./mapper.ts";
+import { ALLOWED_ORIGINS, type Credentials, extractCredentials, type LztItem, SOURCE_RE, toDetail, toListItem } from "./mapper.ts";
 import { maxCostForPrice, minCostForPrice } from "./pricing.ts";
 import { advanceOrder, isHidden, priceCtx, purchase } from "./purchase.ts";
 import { usdToRub } from "./fx.ts";
@@ -182,6 +182,12 @@ export async function buy(req: Request, user: AppUser) {
 
 // ------------------------------------------------------------- orders
 
+/** Refund reason for the buyer; internal supplier details stay in the admin view. */
+function buyerError(msg: string | null): string | null {
+  if (!msg) return null;
+  return SOURCE_RE.test(msg) ? "Покупка не состоялась, средства возвращены" : msg;
+}
+
 const STATUS_LABELS: Record<string, string> = {
   reserved: "Оформляется",
   processing: "Покупаем",
@@ -209,7 +215,7 @@ export async function orders(url: URL, user: AppUser) {
       price: Number(o.price_amount),
       status: o.status,
       statusLabel: STATUS_LABELS[o.status] ?? o.status,
-      error: o.status === "refunded" ? o.error_message : null,
+      error: o.status === "refunded" ? buyerError(o.error_message) : null,
       createdAt: o.created_at,
       completedAt: o.completed_at,
       refundedAt: o.refunded_at,
@@ -254,7 +260,7 @@ export async function orderDto(orderId: string, userId: string, drive = false) {
     price: Number(o.price_amount),
     status: o.status,
     statusLabel: STATUS_LABELS[o.status] ?? o.status,
-    error: o.status === "refunded" || o.status === "pending_verification" ? o.error_message : null,
+    error: o.status === "refunded" ? buyerError(o.error_message) : null,
     createdAt: o.created_at,
     completedAt: o.completed_at,
     refundedAt: o.refunded_at,
@@ -281,7 +287,7 @@ export async function refreshCredentials(orderId: string, user: AppUser) {
     asHttp(e);
   }
   const creds = extractCredentials(r!.item ?? {});
-  if (!creds) throw new HttpError(502, "no_credentials", "LZT.Market не вернул данные для входа");
+  if (!creds) throw new HttpError(502, "no_credentials", "Данные для входа пока не получены, повторите позже");
   await db().rpc("hm_account_update_credentials", { p_order_id: o.id, p_credentials_enc: await encryptJson(creds) });
   return { order: await orderDto(o.id, user.id) };
 }
@@ -314,7 +320,7 @@ export async function confirmationCode(req: Request, orderId: string, user: AppU
         continue;
       }
       if (e instanceof LztError && e.kind === "http" && e.status && e.status < 500) {
-        throw new HttpError(409, "code_unavailable", e.errors[0] ?? "Код недоступен");
+        throw new HttpError(409, "code_unavailable", e.errors[0] && !SOURCE_RE.test(e.errors[0]) ? e.errors[0] : "Код недоступен");
       }
       if (e instanceof HttpError) throw e;
       asHttp(e);

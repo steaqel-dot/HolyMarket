@@ -282,13 +282,13 @@ export async function cached<T>(
 export function asHttp(e: unknown): never {
   if (e instanceof LztError) {
     if (e.kind === "unavailable" || e.kind === "timeout") {
-      throw new HttpError(503, "lzt_down", "LZT.Market сейчас не отвечает, попробуйте через минуту");
+      throw new HttpError(503, "lzt_down", "Каталог временно недоступен, попробуйте через минуту");
     }
-    if (e.kind === "rate_limited") throw new HttpError(503, "busy", "Маркет перегружен запросами, повторите через несколько секунд");
-    if (e.kind === "config") throw new HttpError(503, "not_configured", "Интеграция с LZT.Market не настроена");
+    if (e.kind === "rate_limited") throw new HttpError(503, "busy", "Слишком много запросов, повторите через несколько секунд");
+    if (e.kind === "config") throw new HttpError(503, "not_configured", "Магазин временно недоступен");
     if (e.kind === "http" && e.status === 404) throw new HttpError(404, "not_found", "Предложение не найдено или снято с продажи");
-    if (e.kind === "http" && e.status === 401) throw new HttpError(503, "lzt_auth", "Токен LZT.Market недействителен");
-    throw new HttpError(502, "upstream", "LZT.Market временно недоступен, попробуйте позже");
+    if (e.kind === "http" && e.status === 401) throw new HttpError(503, "lzt_auth", "Магазин временно недоступен");
+    throw new HttpError(502, "upstream", "Каталог временно недоступен, попробуйте позже");
   }
   throw e;
 }

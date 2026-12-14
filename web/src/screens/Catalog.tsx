@@ -94,7 +94,7 @@ export function Catalog({ nav, active, initial }: { nav: Nav; active: boolean; i
         <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}>{category?.mark}</div>
         <div>
           <h1>{category?.title ?? ""}</h1>
-          <p className="muted small">Живые лоты LZT.Market. Данные для входа — сразу после оплаты.</p>
+          <p className="muted small">Проверенные аккаунты. Данные для входа — сразу после оплаты.</p>
         </div>
       </div>
 
@@ -115,7 +115,7 @@ export function Catalog({ nav, active, initial }: { nav: Nav; active: boolean; i
         <span className="muted small grow-right">{total ? `${total.toLocaleString("ru-RU")} лотов` : ""}</span>
       </div>
 
-      {stale && <p className="band small muted">LZT.Market сейчас не отвечает — показаны недавние предложения. Цена и наличие проверятся при покупке.</p>}
+      {stale && <p className="band small muted">Каталог обновляется — показаны недавние предложения. Цена и наличие проверятся при покупке.</p>}
 
       {error && items.length === 0 ? (
         <Notice title="Каталог недоступен" text={error.message} action="Повторить" onAction={() => load(1)} />
@@ -142,7 +142,6 @@ export function Catalog({ nav, active, initial }: { nav: Nav; active: boolean; i
             </button>
           ))}
         </div>
-        <p className="small muted">LZT.Market не отдаёт сортировку по популярности, поэтому её нет в списке.</p>
       </Sheet>
 
       {category && (
