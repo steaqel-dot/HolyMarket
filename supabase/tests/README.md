@@ -1,0 +1,30 @@
+# Tests
+
+* `balance_atomicity.sh` — races against the money functions in Postgres:
+  same idempotency key ×20, two buyers for one lot, parallel buys past zero
+  balance, parallel refunds, terminal states, leases, ledger = balance.
+* `purchase_flow.test.ts` — the real `api` function against real Postgres
+  (through PostgREST) and a local stand-in for the LZT HTTP API that exists
+  only inside the test: success, `retry_request`, sold, timeout-but-bought,
+  5xx with grace period then refund, price change, insufficient funds,
+  forbidden origins, foreign orders, admin settings and stats.
+* `pricing.test.ts` — markup and price-filter translation.
+
+## Running locally
+
+```bash
+# Postgres 16 + roles Supabase creates
+initdb -D /tmp/pg -A trust && pg_ctl -D /tmp/pg -o "-p 54329 -k /tmp" start
+psql -h /tmp -p 54329 -U postgres -c "create role anon; create role authenticated; create role service_role bypassrls; create role authenticator login noinherit; grant anon, service_role to authenticator;"
+for f in supabase/migrations/*.sql; do psql -h /tmp -p 54329 -U postgres -v ON_ERROR_STOP=1 -f $f; done
+psql -h /tmp -p 54329 -U postgres -c "grant usage on schema public to service_role; grant all on all tables in schema public to service_role; grant all on all sequences in schema public to service_role;"
+
+PSQL="psql -h /tmp -p 54329 -U postgres" supabase/tests/balance_atomicity.sh
+deno test supabase/tests/pricing.test.ts
+
+# PostgREST with a service_role JWT signed by PGRST_JWT_SECRET, then:
+TEST_SERVICE_JWT=<jwt> deno test -A supabase/tests/purchase_flow.test.ts
+```
+
+`purchase_flow.test.ts` expects the Postgres socket in `/var/tmp/hmpg`
+and PostgREST on `127.0.0.1:3000`; adjust the constants at the top if needed.

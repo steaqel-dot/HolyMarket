@@ -1,0 +1,168 @@
+// Admin routes. Access: Telegram ids listed in ADMIN_TELEGRAM_IDS.
+
+import { db, dbErrorCode, rpc } from "./db.ts";
+import { HttpError, intParam, readJson } from "./http.ts";
+import { asHttp, lzt, lztProfile } from "./lzt.ts";
+import { costRub, type LztItem } from "./mapper.ts";
+import { normalizeRule, type PricingRule, validateRule } from "./pricing.ts";
+import { advanceOrder, pricingRule, reconcileAll } from "./purchase.ts";
+import type { AppUser } from "./auth.ts";
+
+const PAGE = 30;
+
+export async function overview() {
+  const now = new Date();
+  const day = new Date(now.getTime() - 86400_000).toISOString();
+  const month = new Date(now.getTime() - 30 * 86400_000).toISOString();
+  const all = new Date(0).toISOString();
+  const end = new Date(now.getTime() + 60_000).toISOString();
+  const [d, m, a] = await Promise.all([
+    rpc("hm_account_stats", { p_from: day, p_to: end }),
+    rpc("hm_account_stats", { p_from: month, p_to: end }),
+    rpc("hm_account_stats", { p_from: all, p_to: end }),
+  ]);
+  const { count: errors24h } = await db().from("lzt_api_errors").select("id", { count: "exact", head: true }).gte("created_at", day);
+
+  let lztAccount: Record<string, unknown> | null = null;
+  let lztError: string | null = null;
+  try {
+    const p = await lztProfile(true);
+    lztAccount = { username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub" };
+  } catch (e) {
+    lztError = (e as Error).message;
+  }
+  return { stats: { day: d, month: m, all: a }, errors24h: errors24h ?? 0, lzt: lztAccount, lztError };
+}
+
+export async function listOrders(url: URL) {
+  const sp = url.searchParams;
+  const page = intParam(sp.get("page"), { min: 1, max: 10000 }) ?? 1;
+  let q = db().from("account_orders")
+    .select("id,lzt_item_id,title,category,status,cost_amount,price_amount,profit_amount,error_code,error_message,attempts,created_at,completed_at,refunded_at,users!inner(telegram_id,username,first_name)", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range((page - 1) * PAGE, page * PAGE - 1);
+  const status = sp.get("status");
+  if (status) q = q.eq("status", status);
+  const item = intParam(sp.get("item"));
+  if (item) q = q.eq("lzt_item_id", item);
+  const { data, error, count } = await q;
+  if (error) throw error;
+  return { orders: data, page, hasNextPage: (count ?? 0) > page * PAGE, total: count };
+}
+
+export async function orderDetail(id: string) {
+  const { data: o, error } = await db().from("account_orders")
+    .select("id,lzt_item_id,title,category,status,cost_amount,price_amount,profit_amount,pricing_rule,error_code,error_message,attempts,lzt_buyer,item_snapshot,created_at,completed_at,refunded_at,users(telegram_id,username,first_name)")
+    .eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!o) throw new HttpError(404, "not_found", "Заказ не найден");
+  const { data: events } = await db().from("account_order_events").select("status,note,created_at").eq("order_id", id).order("id");
+  const { data: errors } = await db().from("lzt_api_errors").select("id,method,endpoint,http_status,error_kind,message,created_at").eq("order_id", id).order("id");
+  return { order: o, events, errors };
+}
+
+export async function reconcile(id: string) {
+  const o = await advanceOrder(id);
+  return { status: o.status };
+}
+
+export async function reconcileEverything() {
+  return await reconcileAll(20);
+}
+
+export async function listErrors(url: URL) {
+  const page = intParam(url.searchParams.get("page"), { min: 1, max: 10000 }) ?? 1;
+  const { data, error, count } = await db().from("lzt_api_errors")
+    .select("id,method,endpoint,http_status,error_kind,message,response_body,order_id,created_at", { count: "exact" })
+    .order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1);
+  if (error) throw error;
+  return { errors: data, page, hasNextPage: (count ?? 0) > page * PAGE, total: count };
+}
+
+export async function getSettings() {
+  return { pricing: await pricingRule() };
+}
+
+export async function putSettings(req: Request, admin: AppUser) {
+  const body = await readJson<{ pricing?: Partial<PricingRule> }>(req);
+  const rule = normalizeRule(body.pricing);
+  const err = validateRule(rule);
+  if (err) throw new HttpError(400, "invalid_settings", err);
+  const { error } = await db().from("app_settings").upsert({
+    key: "accounts.pricing", value: rule, updated_at: new Date().toISOString(), updated_by: admin.telegram_id,
+  });
+  if (error) throw error;
+  return { pricing: rule };
+}
+
+export async function listHidden() {
+  const { data, error } = await db().from("account_hidden_items").select("*").order("created_at", { ascending: false }).limit(500);
+  if (error) throw error;
+  return { hidden: data };
+}
+
+export async function hide(req: Request, admin: AppUser) {
+  const body = await readJson<{ itemId?: unknown; reason?: unknown }>(req);
+  const itemId = Number(body.itemId);
+  if (!Number.isSafeInteger(itemId) || itemId <= 0) throw new HttpError(400, "bad_request", "Некорректный id лота");
+  let title: string | null = null;
+  try {
+    const r = await lzt<{ item?: LztItem }>(`/${itemId}`);
+    title = r.item?.title ? String(r.item.title) : null;
+  } catch { /* hiding must work even if LZT is down or the lot is gone */ }
+  const { error } = await db().from("account_hidden_items").upsert({
+    lzt_item_id: itemId, title, reason: body.reason ? String(body.reason).slice(0, 300) : null, hidden_by: admin.telegram_id,
+  });
+  if (error) throw error;
+  await db().from("lzt_cache").delete().eq("key", `item:${itemId}`);
+  return { ok: true };
+}
+
+export async function unhide(itemId: number) {
+  const { error } = await db().from("account_hidden_items").delete().eq("lzt_item_id", itemId);
+  if (error) throw error;
+  return { ok: true };
+}
+
+export async function findUsers(url: URL) {
+  const q = (url.searchParams.get("q") ?? "").trim().replace(/^@/, "");
+  let query = db().from("users").select("id,telegram_id,username,first_name,last_name,balance,is_blocked,created_at")
+    .order("created_at", { ascending: false }).limit(30);
+  if (q) {
+    if (/^\d+$/.test(q)) query = query.eq("telegram_id", Number(q));
+    else query = query.ilike("username", `%${q.replace(/[%_]/g, "")}%`);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return { users: data };
+}
+
+export async function adjustBalance(req: Request, userId: string, admin: AppUser) {
+  const body = await readJson<{ amount?: unknown; comment?: unknown; idempotencyKey?: unknown }>(req);
+  const amount = Math.round(Number(body.amount) * 100) / 100;
+  const key = String(body.idempotencyKey ?? "");
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 10_000_000) throw new HttpError(400, "bad_request", "Некорректная сумма");
+  if (!/^[A-Za-z0-9_-]{8,100}$/.test(key)) throw new HttpError(400, "bad_request", "Некорректный ключ запроса");
+  try {
+    return await rpc("hm_admin_adjust_balance", {
+      p_user_id: userId, p_amount: amount, p_comment: body.comment ? String(body.comment).slice(0, 300) : "Корректировка администратором",
+      p_admin_telegram_id: admin.telegram_id, p_idempotency_key: `admin:${key}`,
+    });
+  } catch (e) {
+    const c = dbErrorCode(e);
+    if (c === "insufficient_funds") throw new HttpError(409, "insufficient_funds", "Баланс не может стать отрицательным");
+    if (c === "user_not_found") throw new HttpError(404, "not_found", "Пользователь не найден");
+    throw e;
+  }
+}
+
+/** Admin preview of a lot: LZT cost vs our price (to check the markup). */
+export async function lotPreview(itemId: number) {
+  try {
+    const r = await lzt<{ item?: LztItem }>(`/${itemId}`);
+    const cost = costRub(r.item ?? {});
+    return { itemId, title: r.item?.title ?? null, cost, state: r.item?.item_state ?? null, origin: r.item?.item_origin ?? null };
+  } catch (e) {
+    asHttp(e);
+  }
+}

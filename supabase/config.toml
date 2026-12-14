@@ -1,0 +1,5 @@
+# Used by `supabase functions deploy` / `supabase db push`.
+[functions.api]
+# The function authenticates every request itself (Telegram initData or the
+# cron secret), so the gateway JWT check is off.
+verify_jwt = false

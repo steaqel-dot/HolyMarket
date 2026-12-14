@@ -1,0 +1,104 @@
+// HolyMarket API — single Edge Function, routes by path.
+//   /api/me, /api/accounts/*, /api/admin/*, /api/cron/reconcile
+// Auth: Telegram Mini App initData in the X-Telegram-Init-Data header.
+
+import * as accounts from "./lib/accounts.ts";
+import * as admin from "./lib/admin.ts";
+import { authenticate, requireAdmin } from "./lib/auth.ts";
+import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
+import { reconcileAll } from "./lib/purchase.ts";
+
+function routePath(url: URL): string {
+  // Supabase passes /api/... (or /functions/v1/api/... locally).
+  const p = url.pathname.replace(/^\/functions\/v1/, "").replace(/^\/api/, "");
+  return p.replace(/\/+$/, "") || "/";
+}
+
+function timingSafeEqual(a: string, b: string) {
+  if (!a || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+const UUID = "([0-9a-f-]{36})";
+
+export async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
+  const url = new URL(req.url);
+  const path = routePath(url);
+  const m = req.method;
+  let match: RegExpMatchArray | null;
+
+  try {
+    // ---- cron (pg_cron → pg_net), shared secret
+    if (path === "/cron/reconcile" && m === "POST") {
+      const secret = Deno.env.get("CRON_SECRET") ?? "";
+      if (!timingSafeEqual(req.headers.get("x-cron-secret") ?? "", secret)) throw new HttpError(401, "unauthorized", "Bad secret");
+      return json(req, await reconcileAll(20));
+    }
+
+    if (path === "/health") return json(req, { ok: true });
+
+    // ---- public metadata (no user data)
+    if (path === "/accounts/meta" && m === "GET") return json(req, accounts.meta());
+
+    const user = await authenticate(req);
+
+    if (path === "/me" && m === "GET") {
+      return json(req, {
+        user: {
+          telegramId: user.telegram_id, username: user.username, firstName: user.first_name,
+          photoUrl: user.photo_url, balance: user.balance, isAdmin: user.isAdmin,
+        },
+      });
+    }
+    if (path === "/balance/history" && m === "GET") return json(req, await accounts.balanceHistory(user));
+
+    // ---- accounts
+    if (path === "/accounts/games" && m === "GET") return json(req, await accounts.games(url));
+    if (path === "/accounts/search" && m === "GET") return json(req, await accounts.search(url));
+    if ((match = path.match(/^\/accounts\/items\/(\d{1,15})$/)) && m === "GET") return json(req, await accounts.item(Number(match[1])));
+    if ((match = path.match(/^\/accounts\/items\/(\d{1,15})\/image$/)) && m === "GET") {
+      return json(req, await accounts.itemImage(Number(match[1]), url.searchParams.get("type") ?? ""));
+    }
+    if (path === "/accounts/purchase" && m === "POST") return json(req, await accounts.buy(req, user));
+    if (path === "/accounts/orders" && m === "GET") return json(req, await accounts.orders(url, user));
+    if ((match = path.match(new RegExp(`^/accounts/orders/${UUID}$`))) && m === "GET") {
+      return json(req, { order: await accounts.orderDto(match[1], user.id, true) });
+    }
+    if ((match = path.match(new RegExp(`^/accounts/orders/${UUID}/refresh$`))) && m === "POST") {
+      return json(req, await accounts.refreshCredentials(match[1], user));
+    }
+    if ((match = path.match(new RegExp(`^/accounts/orders/${UUID}/code$`))) && m === "POST") {
+      return json(req, await accounts.confirmationCode(req, match[1], user));
+    }
+
+    // ---- admin
+    if (path.startsWith("/admin/")) {
+      requireAdmin(user);
+      if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
+      if (path === "/admin/orders" && m === "GET") return json(req, await admin.listOrders(url));
+      if (path === "/admin/orders/reconcile" && m === "POST") return json(req, await admin.reconcileEverything());
+      if ((match = path.match(new RegExp(`^/admin/orders/${UUID}$`))) && m === "GET") return json(req, await admin.orderDetail(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/orders/${UUID}/reconcile$`))) && m === "POST") return json(req, await admin.reconcile(match[1]));
+      if (path === "/admin/errors" && m === "GET") return json(req, await admin.listErrors(url));
+      if (path === "/admin/settings" && m === "GET") return json(req, await admin.getSettings());
+      if (path === "/admin/settings" && m === "PUT") return json(req, await admin.putSettings(req, user));
+      if (path === "/admin/hidden" && m === "GET") return json(req, await admin.listHidden());
+      if (path === "/admin/hidden" && m === "POST") return json(req, await admin.hide(req, user));
+      if ((match = path.match(/^\/admin\/hidden\/(\d{1,15})$/)) && m === "DELETE") return json(req, await admin.unhide(Number(match[1])));
+      if (path === "/admin/users" && m === "GET") return json(req, await admin.findUsers(url));
+      if ((match = path.match(new RegExp(`^/admin/users/${UUID}/balance$`))) && m === "POST") {
+        return json(req, await admin.adjustBalance(req, match[1], user));
+      }
+      if ((match = path.match(/^\/admin\/lots\/(\d{1,15})$/)) && m === "GET") return json(req, await admin.lotPreview(Number(match[1])));
+    }
+
+    throw new HttpError(404, "not_found", "Маршрут не найден");
+  } catch (e) {
+    return errorResponse(req, e);
+  }
+}
+
+if (import.meta.main) Deno.serve(handle);

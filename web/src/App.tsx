@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError, type Me, type Meta } from "./api";
+import { rub } from "./format";
+import { inTelegram } from "./tg";
+import { Notice, ToastHost, useBackButton } from "./ui/kit";
+import { Catalog } from "./screens/Catalog";
+import { ItemScreen } from "./screens/Item";
+import { Orders } from "./screens/Orders";
+import { OrderScreen } from "./screens/Order";
+import { Admin } from "./screens/Admin";
+
+export type Route =
+  | { name: "catalog" }
+  | { name: "item"; id: number }
+  | { name: "orders" }
+  | { name: "order"; id: string }
+  | { name: "admin" };
+
+export interface Nav {
+  push(r: Route): void;
+  back(): void;
+  tab(r: Route): void;
+  refreshMe(): Promise<void>;
+  me: Me | null;
+  meta: Meta | null;
+}
+
+export function App() {
+  const [stack, setStack] = useState<Route[]>([{ name: "catalog" }]);
+  const [me, setMe] = useState<Me | null>(null);
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [fatal, setFatal] = useState<ApiError | null>(null);
+
+  const refreshMe = useCallback(async () => {
+    try { setMe((await api<{ user: Me }>("/me")).user); } catch (e) { if (e instanceof ApiError) setFatal(e); }
+  }, []);
+
+  useEffect(() => {
+    refreshMe();
+    api<Meta>("/accounts/meta").then(setMeta).catch((e) => e instanceof ApiError && setFatal(e));
+  }, [refreshMe]);
+
+  // Screens below the top of the stack stay mounted (hidden) so the catalog
+  // keeps its results, filters and scroll position when you come back.
+  const scrolls = useRef<number[]>([]);
+  const route = stack[stack.length - 1];
+  const nav: Nav = {
+    push: (r) => { scrolls.current[stack.length - 1] = scrollY; setStack((s) => [...s, r]); scrollTo(0, 0); },
+    back: () => {
+      if (stack.length < 2) return;
+      const y = scrolls.current[stack.length - 2] ?? 0;
+      setStack((s) => s.slice(0, -1));
+      requestAnimationFrame(() => scrollTo(0, y));
+    },
+    tab: (r) => { setStack([r]); scrollTo(0, 0); },
+    refreshMe, me, meta,
+  };
+  useBackButton(stack.length > 1 ? nav.back : null);
+
+  if (!inTelegram && !import.meta.env.DEV) {
+    return <div className="center"><Notice title="Откройте HolyMarket в Telegram" text="Магазин работает как Mini App: авторизация и баланс привязаны к вашему Telegram-аккаунту." /></div>;
+  }
+  if (fatal && !me) {
+    return <div className="center"><Notice title="Не удалось открыть магазин" text={fatal.message} action="Повторить" onAction={() => location.reload()} /></div>;
+  }
+
+  const tabs: { r: Route; label: string; icon: string }[] = [
+    { r: { name: "catalog" }, label: "Аккаунты", icon: "M4 6h16M4 12h16M4 18h10" },
+    { r: { name: "orders" }, label: "Мои покупки", icon: "M6 7h12l-1 13H7L6 7zm3 0a3 3 0 016 0" },
+    ...(me?.isAdmin ? [{ r: { name: "admin" } as Route, label: "Админ", icon: "M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7l8-4z" }] : []),
+  ];
+  const root = stack[0].name;
+  void route;
+  const showTabs = stack.length === 1;
+
+  return (
+    <div className={`app ${showTabs ? "with-tabs" : ""}`}>
+      <header className="top">
+        <div className="brand">Holy<b>Market</b></div>
+        {me && <button className="balance" onClick={() => nav.tab({ name: "orders" })} aria-label="Баланс">{rub(me.balance)}</button>}
+      </header>
+
+      <main>
+        {stack.map((r, i) => (
+          <section key={`${i}:${r.name}:${"id" in r ? r.id : ""}`} hidden={i !== stack.length - 1}>
+            <Screen r={r} nav={nav} active={i === stack.length - 1} />
+          </section>
+        ))}
+      </main>
+
+      {showTabs && (
+        <nav className="tabs" aria-label="Разделы">
+          {tabs.map((t) => (
+            <button key={t.r.name} className={root === t.r.name ? "on" : ""} onClick={() => nav.tab(t.r)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      <ToastHost />
+    </div>
+  );
+}
+
+function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
+  switch (r.name) {
+    case "catalog": return <Catalog nav={nav} active={active} />;
+    case "item": return <ItemScreen id={r.id} nav={nav} active={active} />;
+    case "orders": return <Orders nav={nav} active={active} />;
+    case "order": return <OrderScreen id={r.id} nav={nav} active={active} />;
+    case "admin": return nav.me?.isAdmin ? <Admin nav={nav} /> : null;
+  }
+}
