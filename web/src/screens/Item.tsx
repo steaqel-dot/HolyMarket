@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type ItemDetail, newKey, type Order } from "../api";
+import { gradientOf } from "../format";
 import { money } from "../money";
 import { haptic } from "../tg";
-import { Mark, Notice, Sheet, toast, useMainButton } from "../ui/kit";
+import { Notice, Sheet, toast, useMainButton } from "../ui/kit";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
   skins: "Скины", pickaxes: "Кирки", dances: "Эмоции", gliders: "Дельтапланы",
@@ -81,7 +82,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
   return (
     <article className="item">
       <div className="item-hero band">
-        {item.images[0] ? <img className="item-cover" src={item.images[0]} alt="" /> : <Mark mark={item.mark} size={88} />}
+        {item.images[0] ? <img className="item-cover" src={item.images[0]} alt="" /> : <div className="item-cover gen" style={{ background: gradientOf(item.category, item.mark) }}><span>{item.mark}</span>{item.guarantee && <span className="lot-badge">✓ гарантия {item.guarantee}</span>}</div>}
         <div className="item-head">
           <p className="muted small">{item.categoryTitle} · лот #{item.id}</p>
           <h1>{item.title}</h1>
