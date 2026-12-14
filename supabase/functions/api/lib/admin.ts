@@ -1,8 +1,8 @@
 // Admin routes. Access: Telegram ids listed in ADMIN_TELEGRAM_IDS.
 
-import { db, dbErrorCode, rpc } from "./db.ts";
+import { db, dbErrorCode, getSetting, rpc } from "./db.ts";
 import { HttpError, intParam, readJson } from "./http.ts";
-import { asHttp, LztError, lzt, lztProfile } from "./lzt.ts";
+import { asHttp, LztError, lzt, lztProfile, lztProfileState } from "./lzt.ts";
 import { costRub, type LztItem } from "./mapper.ts";
 import { getRates, rubToUsd, type Rates } from "./fx.ts";
 import { normalizeRule, type PricingRule, validateRule } from "./pricing.ts";
@@ -49,6 +49,66 @@ function lztDto(p: { username: string; balance: string; hold: string; currency: 
     username: p.username, balance: p.balance, hold: p.hold, currency: p.currency, currencyOk: p.currency === "rub",
     balanceUsd: usd(p.balance), holdUsd: usd(p.hold), rubPerUsd: rates?.rubPerUsd ?? null,
   };
+}
+
+// LZT.Market has no API method that adds money to the account balance (the
+// /invoice methods bill *other* LZT users, /balance/transfer moves money out).
+// So the admin tops it up on the LZT site; the Mini App shows the live
+// balance, how much the shop needs, and opens the LZT deposit page.
+export const DEFAULT_LZT_DEPOSIT_URL = "https://lzt.market/balance/deposit";
+const LZT_HOSTS = /^(?:[a-z0-9-]+\.)*(?:lzt\.market|lolz\.live|zelenka\.guru)$/i;
+
+export async function lztBalance() {
+  const [state, rates, owed, alerts, inflight] = await Promise.all([
+    lztProfileState(true).catch((e) => e as Error),
+    getRates().catch(() => null),
+    liabilities(),
+    getSetting<{ lowBalanceUsd?: number; depositUrl?: string }>("lzt.alerts"),
+    db().from("account_orders").select("lzt_cost").in("status", ["reserved", "processing", "pending_verification"]),
+  ]);
+  const owedUsd = Number(owed);
+  const inflightRub = (inflight.data ?? []).reduce((s, r) => s + Number(r.lzt_cost ?? 0), 0);
+  const base = {
+    owedUsd,
+    inflightRub,
+    lowBalanceUsd: Number(alerts?.lowBalanceUsd ?? 10),
+    depositUrl: alerts?.depositUrl || DEFAULT_LZT_DEPOSIT_URL,
+    rubPerUsd: rates?.rubPerUsd ?? null,
+  };
+  if (state instanceof Error) return { ...base, lzt: null, error: state.message, stale: false, checkedAt: null };
+  const dto = lztDto(state.profile, rates);
+  // To cover every buyer balance in full, LZT should hold at least what the shop owes.
+  const needUsd = dto.balanceUsd == null ? null : Math.max(0, Math.round((owedUsd - dto.balanceUsd) * 100) / 100);
+  return {
+    ...base,
+    lzt: dto,
+    error: null,
+    stale: state.stale,
+    checkedAt: state.stale ? state.cachedAt : new Date().toISOString(),
+    needUsd,
+    needRub: needUsd != null && rates ? Math.ceil(needUsd * rates.rubPerUsd) : null,
+  };
+}
+
+export async function setLztDepositUrl(req: Request, user: AppUser) {
+  const body = await readJson<{ depositUrl?: unknown }>(req);
+  const raw = String(body.depositUrl ?? "").trim();
+  let url = "";
+  if (raw) {
+    let u: URL;
+    try { u = new URL(raw); } catch { throw new HttpError(400, "bad_request", "Некорректная ссылка"); }
+    if (u.protocol !== "https:" || !LZT_HOSTS.test(u.hostname)) {
+      throw new HttpError(400, "bad_request", "Ссылка должна вести на сайт LZT.Market (https)");
+    }
+    url = u.toString();
+  }
+  const cur = (await getSetting<Record<string, unknown>>("lzt.alerts")) ?? {};
+  const next = { ...cur, depositUrl: url || undefined };
+  const { error } = await db().from("app_settings").upsert({
+    key: "lzt.alerts", value: next, updated_at: new Date().toISOString(), updated_by: user.telegram_id,
+  });
+  if (error) throw error;
+  return { depositUrl: url || DEFAULT_LZT_DEPOSIT_URL };
 }
 
 const LZT_CURRENCIES = new Set(["rub", "uah", "kzt", "byn", "usd", "eur", "gbp", "cny", "try", "jpy", "brl"]);

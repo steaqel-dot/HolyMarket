@@ -4,11 +4,11 @@ import { api, ApiError, newKey } from "../api";
 import { dateTime } from "../format";
 import { usd } from "../money";
 import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
-import { confirmDialog } from "../tg";
+import { confirmDialog, openLink } from "../tg";
 
-type Tab = "overview" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "lzt" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -25,6 +25,7 @@ export function Admin({ nav }: { nav: Nav }) {
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? "chip on" : "chip"} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
       {tab === "overview" && <Overview />}
+      {tab === "lzt" && <LztBalance />}
       {tab === "orders" && <OrdersAdmin />}
       {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}
@@ -102,6 +103,96 @@ function Overview() {
           try { const r = await api<{ checked: number }>("/admin/orders/reconcile", { method: "POST" }); toast(`Проверено заказов: ${r.checked}`); reload(); }
           catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
         }}>{busy ? "Проверяем…" : "Проверить незавершённые заказы"}</button>
+      </section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------- LZT balance
+interface LztBalanceData {
+  lzt: { username: string; balance: string; hold: string; currency: string; currencyOk: boolean; balanceUsd: number | null; holdUsd: number | null } | null;
+  error: string | null; stale: boolean; checkedAt: string | null;
+  owedUsd: number; inflightRub: number; lowBalanceUsd: number; depositUrl: string; rubPerUsd: number | null;
+  needUsd?: number | null; needRub?: number | null;
+}
+function LztBalance() {
+  const { data, error, reload } = useLoad<LztBalanceData>("/admin/lzt");
+  const [refreshing, setRefreshing] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [editUrl, setEditUrl] = useState<string | null>(null);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try { await reload(); } finally { setRefreshing(false); }
+  }, [reload]);
+  // Coming back from the LZT payment page: show the new balance without a tap.
+  useEffect(() => {
+    if (!opened) return;
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [opened, refresh]);
+
+  if (error) return <Notice title="Ошибка" text={error.message} action="Повторить" onAction={reload} />;
+  if (!data) return <Rows n={3} />;
+  const l = data.lzt;
+  const rub = (v: number) => `${new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(v)} ₽`;
+  const low = l?.balanceUsd != null && l.balanceUsd < data.lowBalanceUsd;
+  return (
+    <>
+      <section className="band">
+        <span className="muted small">Баланс LZT.Market{l ? ` · ${l.username}` : ""}</span>
+        {l ? (
+          <>
+            <div className={low ? "lzt-balance neg" : "lzt-balance"}>{l.balanceUsd != null ? usd(l.balanceUsd) : "—"}</div>
+            <div className="muted small">
+              {l.balance} {l.currency.toUpperCase()} на LZT{Number(l.hold) > 0 ? ` · в холде ${l.hold}` : ""}
+              {data.rubPerUsd ? ` · ${data.rubPerUsd.toFixed(2)} ₽ за $1` : ""}
+            </div>
+            <div className="small muted">
+              {data.stale
+                ? `LZT.Market сейчас не отвечает — показан баланс на ${data.checkedAt ? dateTime(data.checkedAt) : "последнюю проверку"}`
+                : `Обновлено ${data.checkedAt ? dateTime(data.checkedAt) : "сейчас"}`}
+            </div>
+          </>
+        ) : <div className="alert">Не удалось получить баланс: {data.error}</div>}
+        <div className="row-actions">
+          <button className="btn" onClick={() => { openLink(data.depositUrl); setOpened(true); }}>Пополнить баланс LZT</button>
+          <button className="btn ghost" disabled={refreshing} onClick={refresh}>{refreshing ? "Обновляем…" : "Обновить"}</button>
+        </div>
+        {opened && <p className="small muted">Оплатите на странице LZT.Market и вернитесь сюда — баланс обновится сам.</p>}
+      </section>
+      <section className="band">
+        <dl className="specs">
+          <div><dt>Должны покупателям</dt><dd>{usd(data.owedUsd)}</dd></div>
+          {data.inflightRub > 0 && <div><dt>В текущих покупках</dt><dd>{rub(data.inflightRub)}</dd></div>}
+          {data.needUsd != null && (
+            <div><dt>Довнести</dt><dd className={data.needUsd > 0 ? "neg" : ""}>
+              {data.needUsd > 0 ? `${usd(data.needUsd)}${data.needRub != null ? ` ≈ ${rub(data.needRub)}` : ""}` : "не нужно"}
+            </dd></div>
+          )}
+          <div><dt>Уведомление при балансе ниже</dt><dd>{usd(data.lowBalanceUsd)}</dd></div>
+        </dl>
+        <p className="small muted">
+          «Довнести» — сколько не хватает на LZT, чтобы покрыть все балансы покупателей. LZT.Market не даёт пополнять
+          баланс через API, поэтому оплата проходит на его сайте; магазин только показывает баланс и открывает страницу пополнения.
+        </p>
+      </section>
+      <section className="band">
+        {editUrl === null ? (
+          <button className="btn ghost" onClick={() => setEditUrl(data.depositUrl)}>Изменить ссылку на пополнение</button>
+        ) : (
+          <>
+            <label className="small muted" htmlFor="lzt-dep-url">Страница пополнения на LZT.Market</label>
+            <input id="lzt-dep-url" value={editUrl} onChange={(e) => setEditUrl(e.target.value)} placeholder="https://lzt.market/…" />
+            <div className="row-actions">
+              <button className="btn" onClick={async () => {
+                try { await api("/admin/lzt/deposit-url", { method: "PUT", body: { depositUrl: editUrl } }); toast("Ссылка сохранена"); setEditUrl(null); reload(); }
+                catch (e) { toast((e as ApiError).message, "err"); }
+              }}>Сохранить</button>
+              <button className="btn ghost" onClick={() => setEditUrl(null)}>Отмена</button>
+            </div>
+          </>
+        )}
       </section>
     </>
   );

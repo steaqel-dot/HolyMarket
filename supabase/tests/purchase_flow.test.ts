@@ -279,6 +279,25 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
     assert(!JSON.stringify(errs.body).includes("p@ss"), "secrets leaked into error log");
   });
 
+  await t.step("admin: LZT balance and deposit link", async () => {
+    const b = await call(1, "GET", "/admin/lzt");
+    assertEquals(b.status, 200);
+    assertEquals(b.body.lzt.balanceUsd, 99.99);
+    assertEquals(b.body.stale, false);
+    const owed = Number(b.body.owedUsd);
+    assertEquals(b.body.needUsd, Math.max(0, Math.round((owed - 99.99) * 100) / 100));
+    assert(b.body.depositUrl.startsWith("https://lzt.market/"));
+    assertEquals((await call(U, "GET", "/admin/lzt")).status, 403);
+    assertEquals((await call(1, "PUT", "/admin/lzt/deposit-url", { depositUrl: "https://evil.example/pay" })).status, 400);
+    assertEquals((await call(1, "PUT", "/admin/lzt/deposit-url", { depositUrl: "https://lolz.live/market/balance/deposit" })).status, 200);
+    assertEquals((await call(1, "GET", "/admin/lzt")).body.depositUrl, "https://lolz.live/market/balance/deposit");
+    // saving the alert threshold keeps the link
+    assertEquals((await call(1, "PUT", "/admin/payments/config", { alerts: { lowBalanceUsd: 5 } })).status, 200);
+    const after = await call(1, "GET", "/admin/lzt");
+    assertEquals(after.body.depositUrl, "https://lolz.live/market/balance/deposit");
+    assertEquals(after.body.lowBalanceUsd, 5);
+  });
+
   await t.step("ledger equals balances", async () => {
     assertEquals(await sql("select count(*) from users u where u.balance <> coalesce((select sum(amount) from balance_transactions t where t.user_id=u.id),0)"), "0");
   });

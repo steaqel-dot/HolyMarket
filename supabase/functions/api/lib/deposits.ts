@@ -319,7 +319,8 @@ export async function adminPutConfig(req: Request, admin: AppUser) {
     const low = Number(b.alerts.lowBalanceUsd);
     if (!Number.isFinite(low) || low < 0) throw new HttpError(400, "bad_amount", "Некорректный порог");
     const { error } = await db().from("app_settings").upsert({
-      key: "lzt.alerts", value: { lowBalanceUsd: low }, updated_at: now, updated_by: admin.telegram_id,
+      key: "lzt.alerts", value: { ...((await getSetting<Record<string, unknown>>("lzt.alerts")) ?? {}), lowBalanceUsd: low },
+      updated_at: now, updated_by: admin.telegram_id,
     });
     if (error) throw error;
   }

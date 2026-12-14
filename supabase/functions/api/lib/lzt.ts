@@ -269,9 +269,14 @@ export interface LztProfile {
 }
 
 export async function lztProfile(force = false): Promise<LztProfile> {
+  return (await lztProfileState(force)).profile;
+}
+
+/** The profile plus whether it is a fallback copy because LZT did not answer. */
+export async function lztProfileState(force = false): Promise<{ profile: LztProfile; stale: boolean; cachedAt: string | null }> {
   const key = "lzt:me";
   // force: ask LZT now, but keep the last known profile to fall back on.
-  const { data } = await cached(key, 600, 86400, async () => {
+  const { data, stale, cachedAt } = await cached(key, 600, 86400, async () => {
     const r = await lzt<{ user: Record<string, unknown> }>("/me");
     const u = r.user ?? {};
     return {
@@ -282,5 +287,5 @@ export async function lztProfile(force = false): Promise<LztProfile> {
       currency: String(u.currency ?? "").toLowerCase(),
     } satisfies LztProfile;
   }, force);
-  return data;
+  return { profile: data, stale, cachedAt };
 }

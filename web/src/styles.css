@@ -314,3 +314,8 @@ pre.body { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(
 .segment.mini { margin-top: 0; flex: 0 0 auto; }
 .segment.mini button { flex: 0 0 auto; min-height: 34px; padding: 0 14px; }
 .segment.mini button:disabled { opacity: .45; }
+
+/* Admin: LZT balance */
+.lzt-balance { font-size: 34px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 4px 0 2px; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.row-actions .btn { flex: 1 1 auto; }
