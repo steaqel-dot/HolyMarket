@@ -62,6 +62,39 @@ export const CATEGORIES: CategorySpec[] = [
     summary: ["steam_game_count", "steam_level", "steam_inv_value"],
   },
   {
+    // GET /telegram, category_id 24. Filter params and item fields are taken
+    // from the official Market OpenAPI schema (v1.1.85).
+    slug: "telegram", id: 24, title: "Telegram", mark: "TG", hasGames: false,
+    filters: [
+      { id: "premium", label: "С Telegram Premium", type: "toggle", param: "premium", value: "yes" },
+      { id: "nospam", label: "Без спам-блока", type: "toggle", param: "spam", value: "no" },
+      { id: "nopass", label: "Без облачного пароля", type: "toggle", param: "password", value: "no" },
+      { id: "channels", label: "Каналов", type: "range", min: "min_channels", max: "max_channels" },
+      { id: "chats", label: "Групп", type: "range", min: "min_chats", max: "max_chats" },
+      { id: "contacts", label: "Контактов", type: "range", min: "min_contacts", max: "max_contacts" },
+      { id: "admin", label: "Админ в каналах", type: "range", min: "min_admin", max: "max_admin" },
+      { id: "stars", label: "Telegram Stars", type: "range", min: "min_stars", max: "max_stars" },
+      { id: "digits", label: "Цифр в ID", type: "range", min: "dig_min", max: "dig_max" },
+    ],
+    fields: [
+      { key: "telegram_country", label: "Страна номера", kind: "text" },
+      { key: "telegram_premium", label: "Telegram Premium", kind: "bool" },
+      { key: "telegram_premium_expires", label: "Premium до", kind: "date" },
+      { key: "telegram_stars_count", label: "Telegram Stars", kind: "number" },
+      { key: "telegram_spam_block", label: "Спам-блок", kind: "bool" },
+      { key: "telegram_password", label: "Облачный пароль", kind: "bool" },
+      { key: "telegram_channels_count", label: "Каналов", kind: "number" },
+      { key: "telegram_chats_count", label: "Групп", kind: "number" },
+      { key: "telegram_conversations_count", label: "Личных диалогов", kind: "number" },
+      { key: "telegram_contacts_count", label: "Контактов", kind: "number" },
+      { key: "telegram_admin_count", label: "Админ в каналах", kind: "number" },
+      { key: "telegram_admin_subs_count", label: "Подписчиков в своих каналах", kind: "number" },
+      { key: "telegram_id_count", label: "Цифр в ID", kind: "number" },
+      { key: "telegram_last_seen", label: "Последний онлайн", kind: "date" },
+    ],
+    summary: ["telegram_country", "telegram_contacts_count", "telegram_channels_count"],
+  },
+  {
     slug: "fortnite", id: 9, title: "Fortnite", mark: "FN", hasGames: false,
     filters: [
       { id: "skins", label: "Скинов", type: "range", min: "smin", max: "smax" },

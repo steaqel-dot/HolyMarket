@@ -71,5 +71,5 @@ export interface Credentials {
 export interface Order extends OrderRow {
   image: string | null; characteristics: Spec[]; includes: string[]; guarantee: string | null;
   credentials: Credentials | null; credentialsMissing: boolean;
-  actions: { emailCode: boolean; steamGuard: boolean };
+  actions: { emailCode: boolean; steamGuard: boolean; telegramCode?: boolean };
 }

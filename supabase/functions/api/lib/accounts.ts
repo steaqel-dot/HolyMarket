@@ -251,6 +251,7 @@ export async function orderDto(orderId: string, userId: string, drive = false) {
     actions: {
       emailCode: o.status === "completed" && !!credentials?.email,
       steamGuard: o.status === "completed" && o.category === "steam",
+      telegramCode: o.status === "completed" && o.category === "telegram",
     },
   };
 }
@@ -284,13 +285,15 @@ export async function confirmationCode(req: Request, orderId: string, user: AppU
   let path: string;
   if (type === "email") path = `/${o.lzt_item_id}/email-code`;
   else if (type === "steam_guard" && o.category === "steam") path = `/${o.lzt_item_id}/guard-code`;
+  else if (type === "telegram" && o.category === "telegram") path = `/${o.lzt_item_id}/telegram-login-code`;
   else throw new HttpError(400, "bad_param", "Этот тип кода недоступен для заказа");
 
   const deadline = Date.now() + 25_000;
   while (true) {
     try {
-      const r = await lzt<{ codeData?: { code?: string; date?: number; textPlain?: string } }>(path, { waitForSlotMs: 5000, orderId: o.id });
-      const c = r.codeData ?? {};
+      // email-code / guard-code return `codeData`; telegram-login-code returns `codes`.
+      const r = await lzt<{ codeData?: { code?: string; date?: number; textPlain?: string }; codes?: { code?: string; date?: number } }>(path, { waitForSlotMs: 5000, orderId: o.id });
+      const c: { code?: string; date?: number; textPlain?: string } = r.codeData ?? r.codes ?? {};
       if (!c.code && !c.textPlain) throw new HttpError(404, "no_code", "Код пока не пришёл, попробуйте через минуту");
       return { code: c.code ?? null, text: c.textPlain ? String(c.textPlain).slice(0, 2000) : null, date: c.date ?? null };
     } catch (e) {

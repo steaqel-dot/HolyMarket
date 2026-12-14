@@ -167,12 +167,12 @@ export function toDetail(
   const published = fmtDate(item.published_date);
   if (published) characteristics.push({ label: "Выставлен", value: published });
 
-  const includes: string[] = ["Логин и пароль от аккаунта"];
+  const includes: string[] = [Number(item.category_id) === 24 ? "Номер телефона для входа в аккаунт" : "Логин и пароль от аккаунта"];
   if (EMAIL_TYPES[String(item.email_type)]) includes.push(EMAIL_TYPES[String(item.email_type)]);
   if (item.steam_mfa === 1 || item.steam_mfa === true) includes.push("Steam Guard .maFile");
   const g = guaranteeOf(item);
   if (g) includes.push(`Гарантия LZT.Market: ${g}`);
-  if (item.category_id === 24) includes.push("Коды входа Telegram");
+  if (Number(item.category_id) === 24) includes.push("Код входа Telegram — запрашивается в «Мои покупки»");
 
   const description = String(item.descriptionPlain ?? item.description ?? "").trim() || null;
 

@@ -109,6 +109,11 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
                 setCode(await api(`/accounts/orders/${order.id}/code`, { method: "POST", body: { type: "steam_guard" } }));
               })}>{busy === "guard" ? "Запрашиваем…" : "Код Steam Guard"}</button>
             )}
+            {order.actions.telegramCode && (
+              <button className="btn ghost" disabled={!!busy} onClick={() => action("tg", async () => {
+                setCode(await api(`/accounts/orders/${order.id}/code`, { method: "POST", body: { type: "telegram" } }));
+              })}>{busy === "tg" ? "Запрашиваем…" : "Код входа Telegram"}</button>
+            )}
             <button className="btn ghost" disabled={!!busy} onClick={() => action("refresh", async () => {
               const r = await api<{ order: Order }>(`/accounts/orders/${order.id}/refresh`, { method: "POST" });
               setOrder(r.order); toast("Данные обновлены");
