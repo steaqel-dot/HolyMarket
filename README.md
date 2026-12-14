@@ -102,8 +102,8 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
 
 3. **Функция:** `supabase functions deploy api` (в `config.toml` выключен `verify_jwt`: функция сама проверяет `initData`).
 4. **Фоновая сверка:** выполнить `supabase/setup/cron.sql`, подставив ref проекта (секрет уже создан миграцией).
-5. **Mini App:** включить GitHub Pages (Source: GitHub Actions) и задать переменную репозитория
-   `VITE_API_URL=https://<ref>.supabase.co/functions/v1/api`. Либо `cd web && npm ci && npm run build`
+5. **Mini App:** включить GitHub Pages (Source: GitHub Actions); адрес API задан в `web/.env.production`
+   (`VITE_API_URL=https://<ref>.supabase.co/functions/v1/api`). Либо `cd web && npm ci && npm run build`
    и выложить `web/dist` на любой HTTPS‑хостинг.
 6. В @BotFather указать URL Mini App (Bot Settings → Menu Button / Configure Mini App).
 7. Открыть Mini App под администратором → «Админ» → «Обзор»: там видно, что токен LZT работает и валюта — RUB.
