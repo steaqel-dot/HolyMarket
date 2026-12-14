@@ -280,6 +280,7 @@ Deno.test({ name: "purchase flow", sanitizeOps: false, sanitizeResources: false 
   });
 
   await t.step("admin: LZT balance and deposit link", async () => {
+    await sql("delete from app_settings where key = 'lzt.alerts'");
     const b = await call(1, "GET", "/admin/lzt");
     assertEquals(b.status, 200);
     assertEquals(b.body.lzt.balanceUsd, 99.99);
