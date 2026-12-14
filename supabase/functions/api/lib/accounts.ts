@@ -99,7 +99,7 @@ export async function search(url: URL) {
   const key = `search:${cat.slug}:${q.toString()}`;
   let res;
   try {
-    res = await cached(key, 60, 900, () => lzt<Record<string, unknown>>(`/${cat.slug}`, { query: q, bucket: "search" }));
+    res = await cached(key, 60, 6 * 3600, () => lzt<Record<string, unknown>>(`/${cat.slug}`, { query: q, bucket: "search" }));
   } catch (e) {
     asHttp(e);
   }
@@ -137,7 +137,7 @@ export async function item(id: number) {
   try {
     // Short cache so that the card shows near-live price/availability while
     // protecting the 120 req/min limit. Purchase always re-reads the lot.
-    res = await cached(`item:${id}`, 20, 300, () => lzt<Record<string, unknown>>(`/${id}`));
+    res = await cached(`item:${id}`, 20, 3600, () => lzt<Record<string, unknown>>(`/${id}`));
   } catch (e) {
     asHttp(e);
   }

@@ -31,15 +31,18 @@ export function startRates() {
 
 let version = 0;
 listeners.add(() => { version++; });
+const subscribe = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+const snapshot = () => version;
 /** Re-renders the caller when the display currency or the rate changes. */
 export function useMoney(): { currency: DisplayCurrency; tonUsd: number | null } {
-  useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => version);
+  useSyncExternalStore(subscribe, snapshot);
   return { currency, tonUsd };
 }
 
 const usdFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const gramFmt = (v: number) =>
-  new Intl.NumberFormat("ru-RU", { maximumFractionDigits: Math.abs(v) < 10 ? 3 : 2, minimumFractionDigits: 0 }).format(v);
+const gramSmall = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 });
+const gramLarge = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+const gramFmt = (v: number) => (Math.abs(v) < 10 ? gramSmall : gramLarge).format(v);
 
 /** Always dollars (admin, accounting). */
 export const usd = (n: number) => usdFmt.format(Math.round(n * 100) / 100);

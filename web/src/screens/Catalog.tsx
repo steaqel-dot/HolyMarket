@@ -121,7 +121,7 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
         <span className="muted small grow-right">{total ? `${total.toLocaleString("ru-RU")} лотов` : ""}</span>
       </div>
 
-      {stale && <p className="band small muted">Маркет отвечает медленно — показаны результаты последней минуты.</p>}
+      {stale && <p className="band small muted">LZT.Market сейчас не отвечает — показаны недавние предложения. Цена и наличие проверятся при покупке.</p>}
 
       {error && items.length === 0 ? (
         <Notice title="Каталог недоступен" text={error.message} action="Повторить" onAction={() => load(1)} />

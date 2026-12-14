@@ -171,6 +171,7 @@ export async function purchase(input: PurchaseInput): Promise<{ orderId: string;
 function lztToHttp(e: unknown): HttpError | unknown {
   if (e instanceof LztError) {
     if (e.kind === "http" && e.status === 404) return new HttpError(404, "not_found", "Предложение не найдено или снято с продажи");
+    if (e.kind === "unavailable" || e.kind === "timeout") return new HttpError(503, "lzt_down", "LZT.Market сейчас не отвечает, попробуйте через минуту");
     if (e.kind === "rate_limited") return new HttpError(503, "busy", "Маркет перегружен, повторите через несколько секунд");
     if (e.kind === "config" || (e.kind === "http" && e.status === 401)) return new HttpError(503, "not_configured", "Интеграция с LZT.Market не настроена");
     return new HttpError(502, "upstream", "LZT.Market временно недоступен, попробуйте позже");

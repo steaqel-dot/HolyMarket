@@ -31,6 +31,7 @@ deno test supabase/tests/pricing.test.ts
 
 # PostgREST with a service_role JWT signed by PGRST_JWT_SECRET, then:
 TEST_SERVICE_JWT=<jwt> deno test -A supabase/tests/purchase_flow.test.ts
+TEST_SERVICE_JWT=<jwt> deno test -A supabase/tests/lzt_breaker.test.ts
 ```
 
 `purchase_flow.test.ts` expects the Postgres socket in `/var/tmp/hmpg`

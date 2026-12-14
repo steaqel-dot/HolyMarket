@@ -8,7 +8,7 @@
 import { db, rpc } from "./db.ts";
 import { HttpError } from "./http.ts";
 
-export type LztErrorKind = "timeout" | "network" | "http" | "rate_limited" | "parse" | "config";
+export type LztErrorKind = "timeout" | "network" | "http" | "rate_limited" | "parse" | "config" | "unavailable";
 
 export class LztError extends Error {
   constructor(
@@ -91,11 +91,53 @@ export interface RequestOptions {
   logErrors?: boolean;
 }
 
+// ------------------------------------------------- circuit breaker
+//
+// When LZT hangs, every request would wait for the full timeout and every
+// screen of the app would stall. After a timeout, network error or 5xx the
+// breaker opens for BREAKER_MS: reads then fail at once (and callers serve
+// cached data), instead of each one waiting. The state is shared between
+// function instances through lzt_cache. Requests tied to an order (purchase
+// and its reconciliation) and non-GET requests always go through.
+
+const BREAKER_KEY = "lzt:breaker";
+const BREAKER_MS = Number(Deno.env.get("LZT_BREAKER_MS") ?? 30_000);
+let breakerUntil = 0;
+let breakerCheckedAt = 0;
+
+async function breakerOpen(): Promise<boolean> {
+  const now = Date.now();
+  if (breakerUntil > now) return true;
+  if (now - breakerCheckedAt < 2_000) return false;
+  breakerCheckedAt = now;
+  const { data } = await db().from("lzt_cache").select("expires_at").eq("key", BREAKER_KEY).maybeSingle<{ expires_at: string }>();
+  breakerUntil = data ? new Date(data.expires_at).getTime() : 0;
+  return breakerUntil > now;
+}
+
+async function tripBreaker() {
+  breakerUntil = Date.now() + BREAKER_MS;
+  try {
+    await db().from("lzt_cache").upsert({ key: BREAKER_KEY, payload: {}, expires_at: new Date(breakerUntil).toISOString() });
+  } catch { /* best effort */ }
+}
+
+async function resetBreaker() {
+  if (breakerUntil === 0) return;
+  breakerUntil = 0;
+  try { await db().from("lzt_cache").delete().eq("key", BREAKER_KEY); } catch { /* best effort */ }
+}
+
 export async function lzt<T = Record<string, unknown>>(path: string, opts: RequestOptions = {}): Promise<T> {
   const token = Deno.env.get("LZT_API_TOKEN");
   if (!token) throw new LztError("config", "LZT_API_TOKEN не задан");
   const method = opts.method ?? "GET";
   const bucket = opts.bucket ?? "general";
+  const guarded = method === "GET" && !opts.orderId;
+
+  if (guarded && await breakerOpen()) {
+    throw new LztError("unavailable", "LZT.Market сейчас не отвечает");
+  }
 
   if (!(await takeToken(bucket, opts.waitForSlotMs ?? 0))) {
     throw new LztError("rate_limited", "Превышен лимит запросов к LZT.Market (локальный)");
@@ -107,7 +149,7 @@ export async function lzt<T = Record<string, unknown>>(path: string, opts: Reque
   const url = `${BASE}${path}${qs.toString() ? `?${qs}` : ""}`;
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 15_000);
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? (method === "GET" ? 10_000 : 15_000));
   let res: Response;
   try {
     res = await fetch(url, {
@@ -126,6 +168,7 @@ export async function lzt<T = Record<string, unknown>>(path: string, opts: Reque
     const err = (e as Error).name === "AbortError"
       ? new LztError("timeout", "LZT.Market не ответил вовремя")
       : new LztError("network", `Сеть недоступна: ${(e as Error).message}`);
+    await tripBreaker();
     if (opts.logErrors !== false) await logError(method, path, err, null, opts.orderId);
     throw err;
   }
@@ -136,6 +179,7 @@ export async function lzt<T = Record<string, unknown>>(path: string, opts: Reque
   } catch (e) {
     clearTimeout(timer);
     const err = new LztError((e as Error).name === "AbortError" ? "timeout" : "network", "Ответ LZT.Market оборвался", res.status);
+    await tripBreaker();
     if (opts.logErrors !== false) await logError(method, path, err, null, opts.orderId);
     throw err;
   }
@@ -154,10 +198,12 @@ export async function lzt<T = Record<string, unknown>>(path: string, opts: Reque
     if (res.status === 429) err = new LztError("rate_limited", "LZT.Market: слишком много запросов", 429, errors);
     else if (data === null && res.ok) err = new LztError("parse", "LZT.Market вернул не JSON", res.status);
     else err = new LztError("http", errors[0] ?? `LZT.Market HTTP ${res.status}`, res.status, errors);
+    if (res.status >= 500) await tripBreaker();
     // retry_request is an expected transient state during purchase; logging every one is noise.
     if (opts.logErrors !== false && !err.has("retry_request")) await logError(method, path, err, text, opts.orderId);
     throw err;
   }
+  await resetBreaker();
   return data as T;
 }
 
@@ -174,10 +220,11 @@ export async function cached<T>(
   ttlSeconds: number,
   staleSeconds: number,
   fetcher: () => Promise<T>,
+  force = false,
 ): Promise<{ data: T; stale: boolean; cachedAt: string | null }> {
   const { data: row } = await db().from("lzt_cache").select("payload, expires_at").eq("key", key).maybeSingle<CacheRow>();
   const now = Date.now();
-  if (row && new Date(row.expires_at).getTime() > now) {
+  if (!force && row && new Date(row.expires_at).getTime() > now) {
     return { data: row.payload as T, stale: false, cachedAt: row.expires_at };
   }
   try {
@@ -199,6 +246,9 @@ export async function cached<T>(
 /** Converts LZT failures into user-facing HTTP errors for read endpoints. */
 export function asHttp(e: unknown): never {
   if (e instanceof LztError) {
+    if (e.kind === "unavailable" || e.kind === "timeout") {
+      throw new HttpError(503, "lzt_down", "LZT.Market сейчас не отвечает, попробуйте через минуту");
+    }
     if (e.kind === "rate_limited") throw new HttpError(503, "busy", "Маркет перегружен запросами, повторите через несколько секунд");
     if (e.kind === "config") throw new HttpError(503, "not_configured", "Интеграция с LZT.Market не настроена");
     if (e.kind === "http" && e.status === 404) throw new HttpError(404, "not_found", "Предложение не найдено или снято с продажи");
@@ -220,7 +270,7 @@ export interface LztProfile {
 
 export async function lztProfile(force = false): Promise<LztProfile> {
   const key = "lzt:me";
-  if (force) await db().from("lzt_cache").delete().eq("key", key);
+  // force: ask LZT now, but keep the last known profile to fall back on.
   const { data } = await cached(key, 600, 86400, async () => {
     const r = await lzt<{ user: Record<string, unknown> }>("/me");
     const u = r.user ?? {};
@@ -231,6 +281,6 @@ export async function lztProfile(force = false): Promise<LztProfile> {
       hold: String(u.hold ?? ""),
       currency: String(u.currency ?? "").toLowerCase(),
     } satisfies LztProfile;
-  });
+  }, force);
   return data;
 }
