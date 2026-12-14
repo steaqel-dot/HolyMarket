@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type Category, type ListItem } from "../api";
-import { ago } from "../format";
-import { inputToUsd, money, unitLabel, useMoney } from "../money";
+import { gradientOf } from "../format";
+import { inputToUsd, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
-import { Mark, Notice, Rows, Sheet } from "../ui/kit";
+import { Notice, Sheet } from "../ui/kit";
+import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id>_max, <toggleId>
 
 interface Page { items: ListItem[]; page: number; hasNextPage: boolean; total: number; stale: boolean }
 
-export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
+export function Catalog({ nav, active, initial }: { nav: Nav; active: boolean; initial: string }) {
   const cats = nav.meta?.categories ?? [];
-  const [cat, setCat] = useState<string>("");
+  const [cat] = useState<string>(initial);
   const [q, setQ] = useState("");
   const [qDebounced, setQDebounced] = useState("");
   const [sort, setSort] = useState("newest");
@@ -30,7 +31,6 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
   // Reload on a currency/rate change only when a price filter depends on it.
   const priceKey = filters.pmin || filters.pmax ? `${currency}:${currency === "gram" ? tonUsd : ""}` : "";
 
-  useEffect(() => { if (!cat && cats[0]) setCat(cats[0].slug); }, [cats, cat]);
   useEffect(() => { const t = setTimeout(() => setQDebounced(q.trim()), 450); return () => clearTimeout(t); }, [q]);
 
   const category = cats.find((c) => c.slug === cat);
@@ -90,9 +90,12 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
 
   return (
     <div className="catalog">
-      <div className="hero band">
-        <h1>Игровые аккаунты</h1>
-        <p className="muted">Живые лоты LZT.Market с гарантией маркета. Данные для входа приходят сразу после оплаты.</p>
+      <div className="page-head band">
+        <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}>{category?.mark}</div>
+        <div>
+          <h1>{category?.title ?? ""}</h1>
+          <p className="muted small">Живые лоты LZT.Market. Данные для входа — сразу после оплаты.</p>
+        </div>
       </div>
 
       <div className="search band">
@@ -102,15 +105,6 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
           placeholder={category ? `Поиск: ${category.title}` : "Поиск"} value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Поиск по названию"
         />
-      </div>
-
-      <div className="chips scroll band" role="tablist" aria-label="Игры">
-        {cats.map((c) => (
-          <button key={c.slug} role="tab" aria-selected={c.slug === cat} className={c.slug === cat ? "chip on" : "chip"}
-            onClick={() => { haptic("select"); setCat(c.slug); setFilters({}); }}>
-            {c.title}
-          </button>
-        ))}
       </div>
 
       <div className="toolbar band">
@@ -126,15 +120,17 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
       {error && items.length === 0 ? (
         <Notice title="Каталог недоступен" text={error.message} action="Повторить" onAction={() => load(1)} />
       ) : items.length === 0 && loading ? (
-        <Rows />
+        <div className="grid band"><LotSkeletons n={6} /></div>
       ) : items.length === 0 ? (
         <Notice title="Ничего не нашлось" text="Измените запрос или ослабьте фильтры." action={activeCount ? "Сбросить фильтры" : undefined} onAction={() => setFilters({})} />
       ) : (
-        <div className="list">
-          {items.map((it) => <Row key={it.id} it={it} onOpen={() => nav.push({ name: "item", id: it.id })} />)}
-          {loading && <Rows n={2} />}
+        <>
+          <div className="grid band">
+            {items.map((it) => <LotCard key={it.id} it={it} onOpen={() => nav.push({ name: "item", id: it.id })} />)}
+            {loading && <LotSkeletons n={2} />}
+          </div>
           {error && <Notice title="Не удалось загрузить ещё" text={error.message} action="Повторить" onAction={() => load(page + 1)} />}
-        </div>
+        </>
       )}
       <div ref={sentinel} style={{ height: 1 }} />
 
@@ -154,25 +150,6 @@ export function Catalog({ nav, active }: { nav: Nav; active: boolean }) {
           onClose={() => setSheet(null)} onApply={(f) => { setFilters(f); setSheet(null); }} />
       )}
     </div>
-  );
-}
-
-function Row({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
-  const specs = it.summary.map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ");
-  return (
-    <button className="row" onClick={onOpen}>
-      <Mark mark={it.mark} image={it.image} />
-      <div className="row-main">
-        <div className="row-title">{it.title}</div>
-        {specs && <div className="row-sub">{specs}</div>}
-        <div className="row-meta">
-          {it.guarantee && <span className="tag">гарантия {it.guarantee}</span>}
-          {it.email && <span className="tag">с почтой</span>}
-          {it.publishedAt && <span className="muted">{ago(it.publishedAt)}</span>}
-        </div>
-      </div>
-      <div className="row-price">{money(it.price)}</div>
-    </button>
   );
 }
 

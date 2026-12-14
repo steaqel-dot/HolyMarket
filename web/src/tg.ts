@@ -44,8 +44,8 @@ export function openLink(url: string) {
 
 export function setupTheme() {
   const apply = () => {
-    const dark = wa ? wa.colorScheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    // The neon store theme is dark-only.
+    document.documentElement.dataset.theme = "dark";
     const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     try { wa?.setHeaderColor?.(bg); wa?.setBackgroundColor?.(bg); } catch { /* older clients */ }
   };

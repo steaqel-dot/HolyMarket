@@ -52,7 +52,7 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
       {view === "orders" ? (
         error && !orders ? <Notice title="Не удалось загрузить заказы" text={error.message} action="Повторить" onAction={() => load(1)} />
         : !orders ? <Rows n={4} />
-        : orders.length === 0 ? <Notice title="Покупок пока нет" text="Выберите аккаунт в каталоге — после оплаты он появится здесь вместе с данными для входа." action="Перейти в каталог" onAction={() => nav.tab({ name: "catalog" })} />
+        : orders.length === 0 ? <Notice title="Покупок пока нет" text="Выберите аккаунт в каталоге — после оплаты он появится здесь вместе с данными для входа." action="Перейти в магазин" onAction={() => nav.tab({ name: "home" })} />
         : (
           <div className="list">
             {orders.map((o) => (
