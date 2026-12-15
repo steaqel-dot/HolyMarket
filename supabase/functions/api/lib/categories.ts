@@ -27,6 +27,9 @@ export interface CategorySpec {
   summary: string[];     // up to 3 field keys shown in the list row
   imageTypes?: string[]; // GET /{item_id}/image?type=… is supported
   group?: "games" | "social"; // section in «Аккаунты»; games by default
+  // For categories whose LZT category_id is not confirmed yet: id is negative
+  // (never matches) and items are recognised by their field prefix instead.
+  prefix?: string;
 }
 
 const lastActivity = (p: string): FieldSpec => ({ key: `${p}_last_activity`, label: "Последняя активность", kind: "date" });
@@ -98,7 +101,7 @@ export const CATEGORIES: CategorySpec[] = [
   {
     // GET /discord. Search params from the Market API reference; item fields
     // as LZT returns them for this category.
-    slug: "discord", id: 22, title: "Discord", mark: "DC", hasGames: false, group: "social",
+    slug: "discord", id: -22, prefix: "discord_", title: "Discord", mark: "DC", hasGames: false, group: "social",
     filters: [
       { id: "nitro", label: "С Discord Nitro", type: "toggle", param: "nitro", value: "yes" },
       { id: "billing", label: "С привязанной оплатой", type: "toggle", param: "billing", value: "yes" },
@@ -119,7 +122,7 @@ export const CATEGORIES: CategorySpec[] = [
   },
   {
     // GET /tiktok.
-    slug: "tiktok", id: 20, title: "TikTok", mark: "TT", hasGames: false, group: "social",
+    slug: "tiktok", id: -20, prefix: "tiktok_", title: "TikTok", mark: "TT", hasGames: false, group: "social",
     filters: [
       { id: "followers", label: "Подписчиков", type: "range", min: "followers_min", max: "followers_max" },
       { id: "likes", label: "Лайков", type: "range", min: "like_min", max: "like_max" },
@@ -143,7 +146,7 @@ export const CATEGORIES: CategorySpec[] = [
   },
   {
     // GET /instagram.
-    slug: "instagram", id: 10, title: "Instagram", mark: "IG", hasGames: false, group: "social",
+    slug: "instagram", id: -10, prefix: "instagram_", title: "Instagram", mark: "IG", hasGames: false, group: "social",
     filters: [
       { id: "followers", label: "Подписчиков", type: "range", min: "followers_min", max: "followers_max" },
       { id: "posts", label: "Публикаций", type: "range", min: "post_min", max: "post_max" },
@@ -157,6 +160,32 @@ export const CATEGORIES: CategorySpec[] = [
       { key: "instagram_register_date", label: "Дата регистрации", kind: "date" },
     ],
     summary: ["instagram_follower_count", "instagram_post_count", "instagram_follow_count"],
+  },
+  {
+    // GET /chatgpt.
+    slug: "chatgpt", id: -27, prefix: "chatgpt_", title: "ChatGPT", mark: "AI", hasGames: false, group: "social",
+    filters: [
+      { id: "autorenewal", label: "С автопродлением", type: "toggle", param: "autorenewal", value: "yes" },
+      { id: "tel", label: "С привязанным номером", type: "toggle", param: "tel", value: "yes" },
+    ],
+    fields: [],
+    summary: [],
+  },
+  {
+    // GET /gifts: paid subscriptions sold as accounts.
+    slug: "gifts", id: -30, prefix: "gifts_", title: "Подписки", mark: "SB", hasGames: false, group: "social",
+    filters: [],
+    fields: [],
+    summary: [],
+  },
+  {
+    // GET /vpn.
+    slug: "vpn", id: -19, prefix: "vpn_", title: "VPN", mark: "VP", hasGames: false, group: "social",
+    filters: [
+      { id: "autorenewal", label: "С автопродлением", type: "toggle", param: "autorenewal", value: "yes" },
+    ],
+    fields: [],
+    summary: [],
   },
   {
     slug: "fortnite", id: 9, title: "Fortnite", mark: "FN", hasGames: false,

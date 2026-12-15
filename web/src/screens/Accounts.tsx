@@ -26,6 +26,9 @@ const TAGLINE: Record<string, string> = {
   discord: "Nitro, бусты, старые аккаунты",
   tiktok: "Подписчики, монеты, эфиры",
   instagram: "Подписчики, старые аккаунты",
+  chatgpt: "Plus, Pro, автопродление",
+  gifts: "Музыка, кино и другие подписки",
+  vpn: "Оплаченные VPN-подписки",
 };
 
 type Group = "games" | "social";
@@ -92,6 +95,9 @@ const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
   discord: { obj: "-", c1: "#6366f1", c2: "#a5b4fc" },
   tiktok: { obj: "-", c1: "#0891b2", c2: "#f472b6" },
   instagram: { obj: "-", c1: "#db2777", c2: "#f9a8d4" },
+  chatgpt: { obj: "-", c1: "#059669", c2: "#6ee7b7" },
+  gifts: { obj: "-", c1: "#ea580c", c2: "#fcd34d" },
+  vpn: { obj: "-", c1: "#0f766e", c2: "#5eead4" },
 };
 function lookOf(slug: string) {
   if (LOOK[slug]) return LOOK[slug];
