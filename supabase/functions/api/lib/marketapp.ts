@@ -102,7 +102,10 @@ export async function ma<T = Record<string, unknown>>(path: string, opts: MaRequ
     const d = (data ?? {}) as { detail?: unknown; code?: unknown };
     const detail = Array.isArray(d.detail)
       ? d.detail.map((x) => `${(x as { loc?: unknown[] }).loc?.slice(1).join(".") ?? ""}: ${(x as { msg?: string }).msg ?? ""}`).join("; ")
-      : typeof d.detail === "string" ? d.detail : "";
+      : typeof d.detail === "string" ? d.detail
+      : d.detail && typeof d.detail === "object"
+      ? String((d.detail as { reason?: unknown; message?: unknown }).reason ?? (d.detail as { message?: unknown }).message ?? "")
+      : "";
     const retry = Number(res.headers.get("retry-after"));
     let err: MaError;
     if (data === null && res.ok) err = new MaError("parse", "Marketapp вернул не JSON", res.status);
