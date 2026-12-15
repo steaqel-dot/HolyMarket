@@ -1334,3 +1334,9 @@ img.cat-img { position: absolute; left: 0; top: 0; width: 100%; height: 135%; ob
 .hub-glyphs .g4 { right: 128px; top: 84px; font-size: 26px; opacity: 0.5; animation-delay: -2.2s; }
 @keyframes hubFloat { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(4deg); } }
 @media (prefers-reduced-motion: reduce) { .hub-glyphs i { animation: none; } }
+
+/* Telegram full screen: room for the status bar and Telegram's close/menu buttons. */
+:root { --top-safe: env(safe-area-inset-top, 0px); }
+:root.tg-full { --top-safe: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 46px)); }
+.top { padding-top: calc(10px + var(--top-safe)); }
+.toast, .toasts { top: calc(12px + var(--top-safe)) !important; }
