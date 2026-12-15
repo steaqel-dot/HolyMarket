@@ -4,9 +4,12 @@ import { api, ApiError } from "../api";
 import { dateTime } from "../format";
 import { usd } from "../money";
 import { fmtQty, SMM_TITLE, type SmmPlatform } from "../smm";
-import { confirmDialog } from "../tg";
+import { confirmDialog, haptic, openLink } from "../tg";
 import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { useLoad } from "./Admin";
+
+const TOPUP_URL = "https://autosmo.com/addfunds";
+const LOW_BALANCE = 5;
 
 type Sub = "status" | "services" | "orders" | "errors";
 const SUBS: { id: Sub; label: string }[] = [
@@ -67,7 +70,12 @@ function Status() {
         <span className="muted small">Баланс AutoSMO</span>
         {c.balance != null ? <div className="lzt-balance">{c.currency === "USD" ? usd(c.balance) : `${c.balance} ${c.currency}`}</div> : <div className="alert">{c.message}</div>}
         {c.balance != null && !c.ok && <div className="alert">{c.message}</div>}
-        <p className="muted small">Пополняется вручную в панели AutoSMO. Заказ проходит, только пока баланса хватает; при нехватке покупателю автоматически возвращаются деньги, а вам приходит уведомление.</p>
+        {c.balance != null && c.balance < LOW_BALANCE && <div className="alert">Баланс почти закончился — новые заказы будут отклоняться, а деньги возвращаться покупателям.</div>}
+        <div className="row-actions smm-topup">
+          <button className="btn" onClick={() => { haptic("medium"); openLink(TOPUP_URL); }}>Пополнить AutoSMO</button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => run("bal", async () => {}, "Баланс обновлён")}>{busy === "bal" ? "Обновляем…" : "Обновить баланс"}</button>
+        </div>
+        <p className="muted small">Пополнение открывается на сайте AutoSMO: войдите в аккаунт, выберите способ оплаты и сумму. После оплаты нажмите «Обновить баланс». API AutoSMO не умеет пополнять баланс, поэтому оплата идёт у них на сайте. Заказ проходит, только пока баланса хватает; при нехватке покупателю автоматически возвращаются деньги, а вам приходит уведомление.</p>
         <dl className="specs">
           <div><dt>Подключение</dt><dd className={c.ok ? "" : "neg"}>{c.ok ? "Работает" : "Нет"}</dd></div>
           <div><dt>Услуг в каталоге</dt><dd>{data.services.total} · доступно {data.services.available}</dd></div>
