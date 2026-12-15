@@ -4,6 +4,7 @@ import { api, type ListItem } from "../api";
 import { gradientOf } from "../format";
 import { haptic } from "../tg";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
+import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
 
 const SLIDES = [
   { kicker: "ГАРАНТИЯ НА ЛОТЫ", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", bg: "linear-gradient(120deg,#ff2bd6,#6d28ff 60%,#2f1a8a)", go: "catalog" },
@@ -27,6 +28,10 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       .then((r) => setFresh(r.items.slice(0, 10)))
       .catch((e) => setFreshErr(e.message));
   }, [first?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [rent, setRent] = useState<RentMeta | null>(null);
+  useEffect(() => { rentMeta().then(setRent).catch(() => {}); }, []);
+  const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
 
   const shown = more ? cats : cats.slice(0, FIRST_TILES);
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
@@ -54,6 +59,21 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
           </button>
         )}
       </div>
+
+      {rentCats.length > 0 && (
+        <>
+          <div className="shelf-head band"><h2>Аренда в Telegram</h2></div>
+          <div className="rent-strip band">
+            {rentCats.map((c) => (
+              <button key={c.slug} className="rent-entry" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
+                <span className={`rent-glyph ${c.slug}`} aria-hidden="true">{RENT_MARK[c.slug]}</span>
+                <span className="rent-entry-text"><b>{c.title}</b><span className="muted small">{RENT_SUB[c.slug]}</span></span>
+                <span className="rent-arrow" aria-hidden="true">→</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {first && (
         <>

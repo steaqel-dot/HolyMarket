@@ -6,6 +6,7 @@ import * as accounts from "./lib/accounts.ts";
 import * as admin from "./lib/admin.ts";
 import * as deposits from "./lib/deposits.ts";
 import * as sms from "./lib/sms.ts";
+import * as rent from "./lib/rent.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -45,7 +46,9 @@ export async function handle(req: Request): Promise<Response> {
       try { scan = await deposits.scanDeposits(); } catch (e) { console.error("deposit scan", e); scan = { error: String(e) }; }
       let smsOrders: unknown = null;
       try { smsOrders = await sms.reconcileSms(10); } catch (e) { console.error("sms reconcile", e); smsOrders = { error: String(e) }; }
-      return json(req, { ...orders, deposits: scan, sms: smsOrders });
+      let rentOut: unknown = null;
+      try { rentOut = await rent.reconcileRent(10); } catch (e) { console.error("rent reconcile", e); rentOut = { error: String(e) }; }
+      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut });
     }
 
     // ---- SMS4You webhooks: authenticated by the HMAC signature of the body
@@ -104,6 +107,23 @@ export async function handle(req: Request): Promise<Response> {
       return json(req, await accounts.confirmationCode(req, match[1], user));
     }
 
+    // ---- rent (Marketapp)
+    if (path === "/rent/meta" && m === "GET") return json(req, await rent.meta());
+    if (path === "/rent/catalog" && m === "GET") return json(req, await rent.catalog(url, user, url.searchParams.get("admin") === "1"));
+    if ((match = path.match(/^\/rent\/items\/([0-9a-f]{20})$/)) && m === "GET") return json(req, await rent.itemDetail(match[1]));
+    if (path === "/rent/quote" && m === "POST") return json(req, await rent.quote(req, user));
+    if (path === "/rent/orders" && m === "POST") return json(req, await rent.createRentOrder(req, user));
+    if ((match = path.match(new RegExp(`^/rent/orders/${UUID}$`))) && m === "GET") return json(req, await rent.getUserOrder(match[1], user));
+    if (path === "/rent/rentals" && m === "GET") return json(req, await rent.listRentals(user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}$`))) && m === "GET") return json(req, await rent.rentalDetail(match[1], user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/extend/quote$`))) && m === "POST") return json(req, await rent.extendQuote(match[1], req, user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/extend$`))) && m === "POST") return json(req, await rent.extendOrder(match[1], req, user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/login-code$`))) && m === "POST") return json(req, await rent.loginCode(match[1], user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tonconnect$`))) && m === "POST") return json(req, await rent.tonConnect(match[1], req, user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tg/connect$`))) && m === "POST") return json(req, await rent.tgConnect(match[1], user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tg/status$`))) && m === "GET") return json(req, await rent.tgStatus(match[1], user));
+    if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tg/display$`))) && m === "POST") return json(req, await rent.tgDisplay(match[1], user));
+
     // ---- admin
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
@@ -128,6 +148,14 @@ export async function handle(req: Request): Promise<Response> {
       if (path === "/admin/sms/webhooks" && m === "GET") return json(req, await sms.listWebhooks());
       if (path === "/admin/sms/settings" && m === "GET") return json(req, await sms.getSettings());
       if (path === "/admin/sms/settings" && m === "PUT") return json(req, await sms.putSettings(req, user));
+      // Marketapp rent
+      if (path === "/admin/rent/overview" && m === "GET") return json(req, await rent.adminOverview());
+      if (path === "/admin/rent/settings" && m === "PUT") return json(req, await rent.adminPutSettings(req, user));
+      if (path === "/admin/rent/orders" && m === "GET") return json(req, await rent.adminOrders(url));
+      if ((match = path.match(new RegExp(`^/admin/rent/orders/${UUID}$`))) && m === "GET") return json(req, await rent.adminOrderDetail(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/rent/orders/${UUID}/(check|refund)$`))) && m === "POST") return json(req, await rent.adminOrderAction(match[1], match[2]));
+      if (path === "/admin/rent/rentals" && m === "GET") return json(req, await rent.adminRentals(url));
+      if (path === "/admin/rent/errors" && m === "GET") return json(req, await rent.adminErrors(url));
       if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
       if (path === "/admin/lzt/diagnose" && m === "POST") return json(req, await lztDiagnose());
       if (path === "/admin/lzt" && m === "GET") return json(req, await admin.lztBalance());

@@ -1,0 +1,163 @@
+// The shop's rent wallet: a separate hot wallet used only to pay Marketapp
+// rents. Marketapp requires the transaction to be sent from the same wallet the
+// API token was issued for, so the server signs it.
+//
+// Secrets (Supabase Edge Function secrets only, never in the repo or client):
+//   RENT_WALLET_MNEMONIC  24 words of that wallet
+//   RENT_WALLET_VERSION   v5r1 (default; Tonkeeper / Wallet W5) | v4r2 | v3r2
+//   RENT_WALLET_ADDRESS   optional: its address, the server refuses to sign
+//                         if the words give a different wallet
+//
+// Keep only a small working float on this wallet.
+//
+// Seqno is serialised through a DB lease (hm_rent_wallet_acquire), so two
+// function instances never sign with the same seqno.
+
+import { mnemonicToPrivateKey, type KeyPair } from "npm:@ton/crypto@3.3.0";
+import {
+  Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage,
+  WalletContractV3R2, WalletContractV4, WalletContractV5R1,
+} from "npm:@ton/ton@15.2.1";
+import { db, rpc } from "./db.ts";
+import { TonApiError, tonapi } from "./ton.ts";
+import type { TonTx } from "./marketapp.ts";
+
+type Contract = WalletContractV5R1 | WalletContractV4 | WalletContractV3R2;
+
+interface Loaded {
+  contract: Contract;
+  key: KeyPair;
+  raw: string;
+  friendly: string;
+  version: string;
+}
+
+let cached: Promise<Loaded> | null = null;
+
+export class WalletError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
+
+export function walletConfigured(): boolean {
+  return !!Deno.env.get("RENT_WALLET_MNEMONIC");
+}
+
+export function loadWallet(): Promise<Loaded> {
+  if (cached) return cached;
+  cached = (async () => {
+    const words = (Deno.env.get("RENT_WALLET_MNEMONIC") ?? "").trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+    if (words.length !== 24) throw new WalletError("wallet_not_configured", "RENT_WALLET_MNEMONIC: нужно 24 слова");
+    const key = await mnemonicToPrivateKey(words);
+    const version = (Deno.env.get("RENT_WALLET_VERSION") ?? "v5r1").toLowerCase();
+    const contract: Contract = version === "v4r2" || version === "v4"
+      ? WalletContractV4.create({ workchain: 0, publicKey: key.publicKey })
+      : version === "v3r2" || version === "v3"
+      ? WalletContractV3R2.create({ workchain: 0, publicKey: key.publicKey })
+      : WalletContractV5R1.create({ workchain: 0, publicKey: key.publicKey });
+    const raw = contract.address.toRawString();
+    const expect = Deno.env.get("RENT_WALLET_ADDRESS");
+    if (expect) {
+      let exp: string | null = null;
+      try { exp = Address.parse(expect.trim()).toRawString(); } catch { /* invalid */ }
+      if (exp !== raw) {
+        throw new WalletError("wallet_mismatch", `Слова дают кошелёк ${contract.address.toString({ bounceable: false })} (${version}), а не RENT_WALLET_ADDRESS. Проверьте RENT_WALLET_VERSION.`);
+      }
+    }
+    return { contract, key, raw, friendly: contract.address.toString({ bounceable: false, urlSafe: true }), version };
+  })();
+  cached.catch(() => { cached = null; });
+  return cached;
+}
+
+/** Account state of the wallet via tonapi. */
+export async function walletState(): Promise<{ address: string; version: string; balanceNano: bigint; status: string }> {
+  const w = await loadWallet();
+  try {
+    const a = await tonapi<{ balance: number | string; status: string }>(`/v2/accounts/${encodeURIComponent(w.raw)}`);
+    return { address: w.friendly, version: w.version, balanceNano: BigInt(a.balance ?? 0), status: a.status ?? "unknown" };
+  } catch (e) {
+    if (e instanceof TonApiError && e.status === 404) return { address: w.friendly, version: w.version, balanceNano: 0n, status: "nonexist" };
+    throw e;
+  }
+}
+
+export async function currentSeqno(): Promise<number> {
+  const w = await loadWallet();
+  try {
+    const r = await tonapi<{ seqno: number }>(`/v2/wallet/${encodeURIComponent(w.raw)}/seqno`);
+    if (typeof r.seqno !== "number") throw new TonApiError("tonapi: нет seqno");
+    return r.seqno;
+  } catch (e) {
+    // A wallet that never sent anything has no code yet: seqno 0.
+    if (e instanceof TonApiError && (e.status === 404 || e.status === 400)) {
+      const s = await walletState();
+      if (s.status === "uninit" || s.status === "nonexist") return 0;
+    }
+    throw e;
+  }
+}
+
+/** Signs the Marketapp transaction with the given seqno. Pure, no network. */
+export async function signTx(tx: TonTx, seqno: number): Promise<{ boc: string; hash: string }> {
+  const w = await loadWallet();
+  const messages = tx.messages.map((m) => {
+    const to = Address.parse(m.address);
+    return internal({
+      to,
+      value: BigInt(m.amount),
+      bounce: Address.isFriendly(m.address) ? Address.parseFriendly(m.address).isBounceable : true,
+      body: m.payload ? Cell.fromBase64(m.payload) : undefined,
+      init: m.stateInit ? loadStateInit(Cell.fromBase64(m.stateInit).beginParse()) : undefined,
+    });
+  });
+  const args = {
+    seqno,
+    secretKey: w.key.secretKey,
+    sendMode: SendMode.PAY_GAS_SEPARATELY | SendMode.IGNORE_ERRORS,
+    timeout: tx.validUntil,
+    messages,
+  };
+  // deno-lint-ignore no-explicit-any
+  const body: Cell = (w.contract as any).createTransfer(args);
+  const ext = beginCell()
+    .store(storeMessage(external({ to: w.contract.address, init: seqno === 0 ? w.contract.init : undefined, body })))
+    .endCell();
+  return { boc: ext.toBoc().toString("base64"), hash: ext.hash().toString("hex") };
+}
+
+export async function broadcast(boc: string): Promise<void> {
+  await tonapi(`/v2/blockchain/message`, { method: "POST", body: { boc }, timeoutMs: 15_000 });
+}
+
+/**
+ * Signs and sends one Marketapp transaction from the rent wallet.
+ *
+ * A DB lease serialises signing. A sent message stays "pending" until the
+ * wallet's seqno moves past it or its validUntil passes; until then a new
+ * transfer would reuse the seqno and one of them would fail, so the call
+ * answers `wallet_busy` and the caller retries later.
+ *
+ * `beforeSend(seqno, hash)` runs after signing and before broadcast: the order
+ * records the seqno, so a crash after it can still be resolved from the chain.
+ */
+export async function sendTx(holder: string, tx: TonTx, beforeSend: (seqno: number, hash: string) => Promise<void>): Promise<{ seqno: number; hash: string }> {
+  const got = await rpc<boolean>("hm_rent_wallet_acquire", { p_holder: holder, p_seconds: 60 });
+  if (!got) throw new WalletError("wallet_busy", "Кошелёк аренды занят другой операцией");
+  try {
+    const seqno = await currentSeqno();
+    const { data: lock } = await db().from("rent_wallet_lock").select("pending_seqno, pending_until").eq("id", 1).single();
+    if (lock?.pending_seqno != null && seqno <= Number(lock.pending_seqno) && lock.pending_until && new Date(lock.pending_until).getTime() > Date.now()) {
+      throw new WalletError("wallet_busy", "Предыдущая транзакция кошелька ещё не подтверждена");
+    }
+    if (tx.validUntil * 1000 < Date.now() + 15_000) throw new WalletError("tx_expired", "Транзакция Marketapp устарела");
+    const signed = await signTx(tx, seqno);
+    await beforeSend(seqno, signed.hash);
+    await db().from("rent_wallet_lock").update({ pending_seqno: seqno, pending_until: new Date(tx.validUntil * 1000).toISOString() }).eq("id", 1);
+    await broadcast(signed.boc);
+    return { seqno, hash: signed.hash };
+  } finally {
+    await rpc("hm_rent_wallet_release", { p_holder: holder }).catch(() => {});
+  }
+}

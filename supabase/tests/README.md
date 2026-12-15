@@ -24,6 +24,17 @@
   check, one activation for parallel requests, webhook signature and
   de-duplication, retry-sms / complete / cancel-too-early, supplier refusal,
   lost response recovered without a second purchase, token never logged.
+* `rent_atomicity.sh` — Marketapp rent money functions: same key ×20 → one
+  order and one debit, one payment in flight per NFT, refund guarded by the
+  status the caller saw, parallel refunds once, no delivery on top of a
+  refund, completion idempotent, wallet lease.
+* `rent_flow.test.ts` — the real `api` function with local stand-ins for the
+  Marketapp API and tonapi (a fake chain that checks the W5 wallet signature
+  and applies a message only if it carries the payload Marketapp issued):
+  catalog without NFT addresses, quote from the transaction, idempotent order,
+  confirm via my-rented, extend, price change, dropped transaction refunded
+  after validUntil, applied-but-unconfirmed → review → admin refund once,
+  low wallet balance, login codes, reminders and end of rent.
 * `pricing.test.ts` — markup and price-filter translation.
 * `source_scrub.test.ts` — the source marketplace is not named to buyers.
 

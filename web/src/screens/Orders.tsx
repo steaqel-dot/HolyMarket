@@ -4,6 +4,7 @@ import { api, ApiError, type OrderRow } from "../api";
 import { dateTime } from "../format";
 import { money, setCurrency, useMoney } from "../money";
 import { Mark, Notice, Rows } from "../ui/kit";
+import { daysLabel, endDate, ORDER_CLASS, RENT_MARK, rentMeta, type Rental, type RentOrder } from "../rent";
 
 interface Tx { id: number; amount: number; balance_after: number; currency?: "USD" | "RUB"; kind: string; comment: string | null; created_at: string }
 
@@ -12,7 +13,9 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [view, setView] = useState<"orders" | "balance">("orders");
+  const [view, setView] = useState<"orders" | "rent" | "balance">("orders");
+  const [rentOn, setRentOn] = useState(false);
+  const [rent, setRent] = useState<{ rentals: Rental[]; orders: RentOrder[] } | null>(null);
   const [txs, setTxs] = useState<Tx[] | null>(null);
   const { currency, tonUsd } = useMoney();
 
@@ -26,6 +29,16 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
   }, []);
 
   useEffect(() => { if (active) { load(1); nav.refreshMe(); } }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    rentMeta().then((m) => setRentOn(m.categories.some((c) => c.enabled))).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    api<{ rentals: Rental[]; orders: RentOrder[] }>("/rent/rentals").then((r) => {
+      setRent(r);
+      if (r.rentals.length || r.orders.length) setRentOn(true);
+    }).catch(() => {});
+  }, [active]);
   useEffect(() => {
     if (view === "balance" && active) api<{ transactions: Tx[] }>("/balance/history").then((r) => setTxs(r.transactions)).catch((e) => setError(e));
   }, [view, active]);
@@ -46,10 +59,11 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
       </div>
       <div className="segment band" role="tablist">
         <button role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Заказы</button>
+        {rentOn && <button role="tab" aria-selected={view === "rent"} className={view === "rent" ? "on" : ""} onClick={() => setView("rent")}>Аренда</button>}
         <button role="tab" aria-selected={view === "balance"} className={view === "balance" ? "on" : ""} onClick={() => setView("balance")}>Операции</button>
       </div>
 
-      {view === "orders" ? (
+      {view === "rent" ? <RentList data={rent} nav={nav} /> : view === "orders" ? (
         error && !orders ? <Notice title="Не удалось загрузить заказы" text={error.message} action="Повторить" onAction={() => load(1)} />
         : !orders ? <Rows n={4} />
         : orders.length === 0 ? <Notice title="Покупок пока нет" text="Выберите аккаунт в каталоге — после оплаты он появится здесь вместе с данными для входа." action="Перейти в магазин" onAction={() => nav.tab({ name: "home" })} />
@@ -83,6 +97,43 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function RentList({ data, nav }: { data: { rentals: Rental[]; orders: RentOrder[] } | null; nav: Nav }) {
+  if (!data) return <Rows n={3} />;
+  const pending = data.orders.filter((o) => o.status !== "refunded" || Date.now() - new Date(o.created_at).getTime() < 3 * 86400_000);
+  if (!data.rentals.length && !pending.length) {
+    return <Notice title="Аренд пока нет" text="Анонимные номера, юзернеймы и подарки Telegram можно арендовать на главной." action="Перейти в магазин" onAction={() => nav.tab({ name: "home" })} />;
+  }
+  return (
+    <div className="list">
+      {pending.map((o) => (
+        <div key={o.id} className="row static">
+          <Mark mark={RENT_MARK[o.category]} image={o.image} />
+          <div className="row-main">
+            <div className="row-title">{o.name}</div>
+            <div className="row-meta"><span className={`status ${ORDER_CLASS[o.status]}`}>{o.kind === "extend" ? "Продление · " : ""}{o.status_text}</span><span className="muted">{dateTime(o.created_at)}</span></div>
+            {o.error && <div className="small muted">{o.error}</div>}
+          </div>
+          <div className={`row-price ${o.status === "refunded" ? "struck" : ""}`}>{money(o.price_usd)}</div>
+        </div>
+      ))}
+      {data.rentals.map((r) => (
+        <button key={r.id} className="row" onClick={() => nav.push({ name: "rental", id: r.id })}>
+          <Mark mark={RENT_MARK[r.category]} image={r.image} />
+          <div className="row-main">
+            <div className="row-title">{r.name}</div>
+            <div className="row-meta">
+              {r.status === "active"
+                ? <span className={`status ${r.ending_soon ? "refunded" : "completed"}`}>до {endDate(r.end_time)}</span>
+                : <span className="status refunded">Закончилась</span>}
+            </div>
+          </div>
+          <div className="row-price small muted">{r.status === "active" ? daysLabel(r.days_left) : ""}</div>
+        </button>
+      ))}
     </div>
   );
 }
