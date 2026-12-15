@@ -12,7 +12,8 @@ import { money } from "../money";
  */
 export function HitArt({ slug, mark, items }: { slug: string; mark: string; items: ListItem[] | null }) {
   const t = THEMES[slug] ?? generic(mark);
-  const lots = (items ?? []).slice(0, 10);
+  // Only lots of this very platform, never another category's.
+  const lots = (items ?? []).filter((it) => it.category === slug).slice(0, 10);
   const tags = t.tags.map((x) => <span key={x} className="cv-tag"><i style={{ background: t.dot }} />{x}</span>);
   const lotChips = lots.length
     ? lots.map((it) => <LotChip key={it.id} it={it} />)

@@ -65,7 +65,8 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
   const cur = hitCats[idx];
   const curData = cur ? data[cur.slug] : undefined;
-  const hit = curData?.items?.length ? [...curData.items].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
+  const curItems = cur && curData?.items ? curData.items.filter((it) => it.category === cur.slug) : null;
+  const hit = curItems?.length ? [...curItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
 
   // "Popular" stays on the first platform.
   const firstItems = first ? data[first.slug]?.items ?? null : null;
