@@ -28,7 +28,9 @@ const TAGLINE: Record<string, string> = {
 
 /** "Аккаунты": every platform as a living card that opens its catalog. */
 export function Accounts({ nav }: { nav: Nav }) {
-  const cats = nav.meta?.categories ?? [];
+  // Steam first (full width), then the rest two per row.
+  const all = nav.meta?.categories ?? [];
+  const cats = [...all.filter((c) => c.slug === "steam"), ...all.filter((c) => c.slug !== "steam")];
   return (
     <div className="accounts">
       <section className="band hero">
@@ -38,7 +40,7 @@ export function Accounts({ nav }: { nav: Nav }) {
       <div className="acc-grid v3 band">
         {cats.length === 0
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="acc-card sk" />)
-          : cats.map((c) => <AccCard key={c.slug} c={c} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
+          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === "steam"} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
       </div>
     </div>
   );
@@ -98,7 +100,7 @@ function countOf(slug: string) {
   return p;
 }
 
-function AccCard({ c, onOpen }: { c: Cat; onOpen: () => void }) {
+function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => void }) {
   // Animate and count only once the card is on screen.
   const ref = useRef<HTMLButtonElement>(null);
   const [run, setRun] = useState(false);
@@ -129,7 +131,7 @@ function AccCard({ c, onOpen }: { c: Cat; onOpen: () => void }) {
   };
   const untilt = (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); };
   return (
-    <button ref={ref} className={`acc-card v3 ${run ? "run" : ""} ${CARD_IMG[c.slug] && photoOk ? "has-photo" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
+    <button ref={ref} className={`acc-card v3 ${wide ? "wide" : ""} ${run ? "run" : ""} ${CARD_IMG[c.slug] && photoOk ? "has-photo" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
       style={{ ["--c1" as string]: look.c1, ["--c2" as string]: look.c2 }}>
       {CARD_IMG[c.slug] && photoOk && (
         <span className="ac-photo" aria-hidden="true">
