@@ -21,6 +21,8 @@ interface WebApp {
   openLink?(u: string): void;
   isVersionAtLeast?(v: string): boolean;
   disableVerticalSwipes?(): void;
+  platform?: string;
+  requestFullscreen?(): void;
 }
 
 declare global { interface Window { Telegram?: { WebApp?: WebApp } } }
@@ -54,6 +56,12 @@ export function setupTheme() {
   wa?.ready();
   wa?.expand();
   try { wa?.disableVerticalSwipes?.(); } catch { /* not supported */ }
+  // Full screen on phones (Bot API 8.0+). Telegram's own buttons then float
+  // over the top, so the layout keeps clear of --tg-*-safe-area-inset-top.
+  const phone = wa?.platform === "ios" || wa?.platform === "android";
+  if (phone && wa?.isVersionAtLeast?.("8.0")) {
+    try { wa.requestFullscreen?.(); document.documentElement.classList.add("tg-full"); } catch { /* older clients */ }
+  }
 }
 
 /** Native Telegram confirm dialog; window.confirm in a browser. */
