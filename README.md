@@ -207,9 +207,9 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
    | `SMS4YOU_API_TOKEN` | токен SMS4You (личный кабинет → API tokens) |
    | `SMS4YOU_WEBHOOK_SECRET` | секрет подписи webhook (`whsec_…`, раздел Webhooks SMS4You) |
    | `MARKETAPP_API_TOKEN` | токен Marketapp (marketapp.org/api-token), выпущенный на кошелёк аренды |
-   | `RENT_WALLET_MNEMONIC` | 24 слова отдельного кошелька аренды (только для аренды, небольшой запас GRAM) |
-   | `RENT_WALLET_VERSION` | `v5r1` (по умолчанию, Tonkeeper / Wallet W5) или `v4r2` |
-   | `RENT_WALLET_ADDRESS` | рекомендуется: адрес этого кошелька — сервер сверит его со словами |
+   | `RENT_WALLET_MNEMONIC` | сид-фраза кошелька, с которого оплачивается аренда: 24 слова TON или 12/24 слова BIP39 (Tonkeeper 12 слов и др.) |
+   | `RENT_WALLET_VERSION` | необязательно: `v5r1` (W5), `v4r2`, `v3r2`; без него при заданном адресе версия подбирается сама |
+   | `RENT_WALLET_ADDRESS` | адрес этого кошелька (обязателен для 12 слов): сервер подберёт по нему версию и путь и не подпишет ничего, если слова дают другой кошелёк |
    | `TONCONNECT_DOMAINS` | необязательно: домен(ы) Mini App для `ton_proof`, по умолчанию `steaqel-dot.github.io` |
 
 3. **Функция:** `supabase functions deploy api` (в `config.toml` выключен `verify_jwt`: функция сама проверяет `initData`).

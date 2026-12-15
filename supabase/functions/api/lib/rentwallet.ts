@@ -3,17 +3,23 @@
 // API token was issued for, so the server signs it.
 //
 // Secrets (Supabase Edge Function secrets only, never in the repo or client):
-//   RENT_WALLET_MNEMONIC  24 words of that wallet
+//   RENT_WALLET_MNEMONIC  24 words (TON standard) or a 12/18/24-word BIP39
+//                         phrase (Tonkeeper 12 words, Trust, Bitget, ...)
 //   RENT_WALLET_VERSION   v5r1 (default; Tonkeeper / Wallet W5) | v4r2 | v3r2
-//   RENT_WALLET_ADDRESS   optional: its address, the server refuses to sign
-//                         if the words give a different wallet
+//                         | auto (try all, needs RENT_WALLET_ADDRESS)
+//   RENT_WALLET_ADDRESS   its address; the server refuses to sign if the words
+//                         give a different wallet. Required for BIP39 phrases:
+//                         the derivation path is picked by matching it.
 //
 // Keep only a small working float on this wallet.
 //
 // Seqno is serialised through a DB lease (hm_rent_wallet_acquire), so two
 // function instances never sign with the same seqno.
 
-import { mnemonicToPrivateKey, type KeyPair } from "npm:@ton/crypto@3.3.0";
+import { deriveEd25519Path, keyPairFromSeed, mnemonicToPrivateKey, mnemonicValidate, type KeyPair } from "npm:@ton/crypto@3.3.0";
+import { Buffer } from "node:buffer";
+import { mnemonicToSeedSync, validateMnemonic } from "npm:@scure/bip39@1.5.4";
+import { wordlist } from "npm:@scure/bip39@1.5.4/wordlists/english";
 import {
   Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage,
   WalletContractV3R2, WalletContractV4, WalletContractV5R1,
@@ -44,28 +50,80 @@ export function walletConfigured(): boolean {
   return !!Deno.env.get("RENT_WALLET_MNEMONIC");
 }
 
+// BIP39 derivation paths used by TON wallets for 12/24-word phrases
+// (SLIP-0010 ed25519, all hardened). The one that gives RENT_WALLET_ADDRESS wins.
+const BIP39_PATHS: number[][] = [[44, 607, 0], [44, 607, 0, 0, 0], [44, 607, 0, 0]];
+
+function makeContract(version: string, key: KeyPair): Contract {
+  return version === "v4r2"
+    ? WalletContractV4.create({ workchain: 0, publicKey: key.publicKey })
+    : version === "v3r2"
+    ? WalletContractV3R2.create({ workchain: 0, publicKey: key.publicKey })
+    : WalletContractV5R1.create({ workchain: 0, publicKey: key.publicKey });
+}
+
+/** Candidate key pairs for the phrase: TON-native first, then BIP39 paths. */
+async function candidateKeys(words: string[]): Promise<{ key: KeyPair; how: string }[]> {
+  const out: { key: KeyPair; how: string }[] = [];
+  if (words.length === 24 && await mnemonicValidate(words)) {
+    out.push({ key: await mnemonicToPrivateKey(words), how: "ton" });
+  }
+  const phrase = words.join(" ");
+  if (validateMnemonic(phrase, wordlist)) {
+    const seed = Buffer.from(mnemonicToSeedSync(phrase));
+    for (const path of BIP39_PATHS) {
+      out.push({ key: keyPairFromSeed(await deriveEd25519Path(seed, path)), how: "bip39 m/" + path.map((i) => i + "'").join("/") });
+    }
+  }
+  return out;
+}
+
 export function loadWallet(): Promise<Loaded> {
   if (cached) return cached;
   cached = (async () => {
     const words = (Deno.env.get("RENT_WALLET_MNEMONIC") ?? "").trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
-    if (words.length !== 24) throw new WalletError("wallet_not_configured", "RENT_WALLET_MNEMONIC: нужно 24 слова");
-    const key = await mnemonicToPrivateKey(words);
-    const version = (Deno.env.get("RENT_WALLET_VERSION") ?? "v5r1").toLowerCase();
-    const contract: Contract = version === "v4r2" || version === "v4"
-      ? WalletContractV4.create({ workchain: 0, publicKey: key.publicKey })
-      : version === "v3r2" || version === "v3"
-      ? WalletContractV3R2.create({ workchain: 0, publicKey: key.publicKey })
-      : WalletContractV5R1.create({ workchain: 0, publicKey: key.publicKey });
-    const raw = contract.address.toRawString();
-    const expect = Deno.env.get("RENT_WALLET_ADDRESS");
-    if (expect) {
-      let exp: string | null = null;
-      try { exp = Address.parse(expect.trim()).toRawString(); } catch { /* invalid */ }
-      if (exp !== raw) {
-        throw new WalletError("wallet_mismatch", `Слова дают кошелёк ${contract.address.toString({ bounceable: false })} (${version}), а не RENT_WALLET_ADDRESS. Проверьте RENT_WALLET_VERSION.`);
+    if (![12, 15, 18, 21, 24].includes(words.length)) {
+      throw new WalletError("wallet_not_configured", `RENT_WALLET_MNEMONIC: нужно 12 или 24 слова, указано ${words.length}`);
+    }
+    const keys = await candidateKeys(words);
+    if (!keys.length) throw new WalletError("wallet_not_configured", "RENT_WALLET_MNEMONIC: слова не похожи на сид-фразу (проверьте опечатки и порядок)");
+
+    const vEnv = (Deno.env.get("RENT_WALLET_VERSION") ?? "").toLowerCase().trim();
+    const norm = vEnv === "v4" ? "v4r2" : vEnv === "v3" ? "v3r2" : vEnv === "w5" || vEnv === "v5" ? "v5r1" : vEnv;
+    const versions = norm && norm !== "auto" ? [norm] : ["v5r1", "v4r2", "v3r2"];
+
+    const expectRaw = (() => {
+      const e = Deno.env.get("RENT_WALLET_ADDRESS");
+      if (!e) return null;
+      try { return Address.parse(e.trim()).toRawString(); } catch {
+        throw new WalletError("wallet_not_configured", "RENT_WALLET_ADDRESS: неверный адрес");
+      }
+    })();
+
+    if (!expectRaw) {
+      // Without an address only the unambiguous case is allowed:
+      // a TON-standard 24-word phrase with an explicit or default version.
+      if (keys[0].how !== "ton" || (norm === "auto")) {
+        throw new WalletError("wallet_not_configured", "Для этой сид-фразы укажите RENT_WALLET_ADDRESS: по нему сервер найдёт нужный кошелёк");
+      }
+      const version = versions[0];
+      const contract = makeContract(version, keys[0].key);
+      return { contract, key: keys[0].key, raw: contract.address.toRawString(), friendly: contract.address.toString({ bounceable: false, urlSafe: true }), version };
+    }
+
+    for (const k of keys) {
+      for (const version of versions) {
+        const contract = makeContract(version, k.key);
+        if (contract.address.toRawString() === expectRaw) {
+          return { contract, key: k.key, raw: expectRaw, friendly: contract.address.toString({ bounceable: false, urlSafe: true }), version };
+        }
       }
     }
-    return { contract, key, raw, friendly: contract.address.toString({ bounceable: false, urlSafe: true }), version };
+    throw new WalletError(
+      "wallet_mismatch",
+      `Сид-фраза не даёт кошелёк RENT_WALLET_ADDRESS (проверено версий: ${versions.join(", ")}). Проверьте адрес и слова` +
+        (vEnv && vEnv !== "auto" ? " или уберите RENT_WALLET_VERSION" : "") + ".",
+    );
   })();
   cached.catch(() => { cached = null; });
   return cached;
