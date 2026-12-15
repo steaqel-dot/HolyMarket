@@ -1,13 +1,22 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { catThumb } from "../categoryBg";
 import { hueOf } from "../format";
 import { haptic, wa } from "../tg";
 
-export function Mark({ mark, image, size = 44 }: { mark: string; image?: string | null; size?: number }) {
+/** Category picture (owner card image, upper part) in place of a letter mark. */
+export function CatImg({ slug, fallback }: { slug: string | null | undefined; fallback?: ReactNode }) {
+  const [broken, setBroken] = useState(false);
+  const src = catThumb(slug);
+  if (!src || broken) return <>{fallback ?? null}</>;
+  return <img className="cat-img" src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />;
+}
+
+export function Mark({ mark, image, cat, size = 44 }: { mark: string; image?: string | null; cat?: string | null; size?: number }) {
   const [broken, setBroken] = useState(false);
   const h = hueOf(mark);
   return (
     <div className="mark" style={{ width: size, height: size, ["--h" as string]: h }}>
-      {image && !broken ? <img src={image} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span>{mark}</span>}
+      {image && !broken ? <img src={image} alt="" loading="lazy" onError={() => setBroken(true)} /> : <CatImg slug={cat} fallback={<span>{mark}</span>} />}
     </div>
   );
 }

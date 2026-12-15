@@ -1,6 +1,6 @@
 // Maps raw LZT items to the DTOs used by the Mini App.
 
-import { CATEGORY_BY_ID, CATEGORY_BY_SLUG, type CategorySpec, type FieldSpec } from "./categories.ts";
+import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_BY_SLUG, type CategorySpec, type FieldSpec } from "./categories.ts";
 import { type PricingRule, priceFor } from "./pricing.ts";
 import type { Rates } from "./fx.ts";
 
@@ -97,7 +97,9 @@ export function costRub(item: LztItem): number | null {
 }
 
 export function categoryOf(item: LztItem, fallbackSlug?: string): CategorySpec | undefined {
-  return CATEGORY_BY_ID.get(Number(item.category_id)) ?? (fallbackSlug ? CATEGORY_BY_SLUG.get(fallbackSlug) : undefined);
+  return CATEGORY_BY_ID.get(Number(item.category_id))
+    ?? (fallbackSlug ? CATEGORY_BY_SLUG.get(fallbackSlug) : undefined)
+    ?? CATEGORIES.find((c) => c.prefix && Object.keys(item).some((k) => k.startsWith(c.prefix!)));
 }
 
 function titleOf(item: LztItem): string {

@@ -85,12 +85,14 @@ function isCategory(v: unknown): v is RentCategory {
 function cleanError(e: unknown): string {
   if (e instanceof MaError) {
     if (e.kind === "config") return "Аренда ещё не настроена";
-    if (e.kind === "timeout" || e.kind === "network") return "Marketapp сейчас не отвечает, попробуйте через минуту";
+    if (e.kind === "timeout" || e.kind === "network") return "Сервис аренды сейчас не отвечает, попробуйте через минуту";
     if (e.kind === "rate_limited") return "Слишком много запросов, попробуйте через минуту";
     if (e.status === 401 || e.status === 403) return "Поставщик временно недоступен";
     // Marketapp's one-time activation rule for a new API wallet: not the
     // buyer's business, and the text is internal English.
     if (/rent any nft manually first/i.test(e.message)) return "Аренда временно недоступна, попробуйте позже";
+    // Buyers must not see the supplier's name.
+    if (/marketapp|tonapi|getgems|fragment/i.test(e.message)) return "Не удалось выполнить операцию с арендой, попробуйте позже";
     return e.message.slice(0, 200);
   }
   return "Не удалось выполнить операцию";

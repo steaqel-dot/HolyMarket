@@ -4,7 +4,8 @@ import { api, ApiError, type ItemDetail, newKey, type Order } from "../api";
 import { gradientOf } from "../format";
 import { money } from "../money";
 import { haptic } from "../tg";
-import { Notice, Sheet, toast, useMainButton } from "../ui/kit";
+import { Notice, Sheet, toast } from "../ui/kit";
+import { lotBg } from "../categoryBg";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
   skins: "Скины", pickaxes: "Кирки", dances: "Эмоции", gliders: "Дельтапланы",
@@ -13,7 +14,7 @@ const IMAGE_TYPE_LABELS: Record<string, string> = {
 
 type Stage = "idle" | "confirm" | "paying";
 
-export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: boolean }) {
+export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean }) {
   const [item, setItem] = useState<ItemDetail | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
@@ -68,25 +69,28 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
     }
   };
 
-  const fallback = useMainButton({
-    text: stage === "idle" ? `Купить за ${price != null ? money(price) : ""}` : `Оплатить ${price != null ? money(price) : ""}`,
-    visible: active && !!item?.available,
-    disabled: stage !== "idle" && !enough,
-    progress: stage === "paying",
-    onClick: () => (stage === "idle" ? openConfirm() : pay()),
-  });
+  // The glass buy bar lives in the page, so Telegram's MainButton is not used.
+  const fallback = true;
 
   if (error) return <Notice title={error.status === 404 ? "Лот недоступен" : "Не удалось загрузить лот"} text={error.message} action="Повторить" onAction={load} />;
   if (!item) return <ItemSkeleton />;
 
   return (
     <article className="item">
-      <div className="item-hero band">
-        {item.images[0] ? <img className="item-cover" src={item.images[0]} alt="" /> : <div className="item-cover gen" style={{ background: gradientOf(item.category, item.mark) }}><span>{item.mark}</span>{item.guarantee && <span className="lot-badge">✓ гарантия {item.guarantee}</span>}</div>}
+      <div className="art-hero band">
+        <div className="art-bg" style={{ background: gradientOf(item.category, item.mark) }}>
+          {item.images[0] ? <img src={item.images[0]} alt="" /> : <ItemBg category={item.category} id={item.id} mark={item.mark} />}
+        </div>
         <div className="item-head">
-          <p className="muted small">{item.categoryTitle}</p>
+          <p className="eyebrow">{item.categoryTitle}</p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
+          <div className="item-status">
+            {item.available ? <span className="pill ok">● В наличии</span> : <span className="pill bad">Недоступен</span>}
+            {item.guarantee && <span className="pill">Гарантия {item.guarantee}</span>}
+            {item.email && <span className="pill">С почтой</span>}
+            <span className="pill hot">Выдача сразу</span>
+          </div>
         </div>
       </div>
 
@@ -110,7 +114,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
 
       {item.description && (
         <section className="band">
-          <h2>Описание продавца</h2>
+          <h2>Описание</h2>
           <p className={`desc ${showDesc ? "" : "clamp"}`}>{item.description}</p>
           {item.description.length > 280 && <button className="link" onClick={() => setShowDesc(!showDesc)}>{showDesc ? "Свернуть" : "Читать полностью"}</button>}
         </section>
@@ -119,7 +123,12 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
       <p className="band small muted">Перед оплатой мы ещё раз проверяем цену и наличие лота. Если покупка не пройдёт, деньги вернутся на баланс.</p>
 
       {fallback && item.available && (
-        <div className="band"><button className="btn wide" onClick={openConfirm}>Купить за {price != null ? money(price) : ""}</button></div>
+        <div className="band">
+          <div className="buybar">
+            <span className="bb-price"><span className="small muted">Цена</span><b>{price != null ? money(price) : ""}</b></span>
+            <button className="btn" onClick={openConfirm}>Купить</button>
+          </div>
+        </div>
       )}
 
       <Sheet open={stage !== "idle"} onClose={() => stage !== "paying" && setStage("idle")} title="Подтверждение покупки"
@@ -177,4 +186,12 @@ function ItemSkeleton() {
       {Array.from({ length: 6 }, (_, i) => <div key={i} className="sk line" style={{ marginTop: 18 }} />)}
     </div>
   );
+}
+
+/** Category picture behind a lot without seller photos; the letter mark only if none loads. */
+function ItemBg({ category, id, mark }: { category: string | null; id: number; mark: string }) {
+  const [broken, setBroken] = useState(false);
+  const bg = lotBg(category, id);
+  if (!bg || broken) return <span className="hit-art" aria-hidden="true">{mark}</span>;
+  return <img className={`item-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" onError={() => setBroken(true)} />;
 }

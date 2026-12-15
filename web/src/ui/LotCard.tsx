@@ -1,16 +1,29 @@
 import { useState } from "react";
 import type { ListItem } from "../api";
+import { lotBg } from "../categoryBg";
 import { gradientOf } from "../format";
 import { money } from "../money";
 
 /** Store-style lot card: neon cover, guarantee badge, title, specs, price. */
 export function LotCard({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
+  const [bgBroken, setBgBroken] = useState(false);
+  const bg = lotBg(it.category, it.id);
   const specs = it.summary.map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ");
   return (
     <button className="lot" onClick={onOpen}>
       <div className="lot-cover" style={{ background: gradientOf(it.category, it.mark) }}>
-        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span className="lot-mark">{it.mark}</span>}
+        {it.image && !broken ? (
+          <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} />
+        ) : bg && !bgBroken ? (
+          <>
+            <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
+            <span className="lot-fx" />
+            <span className="lot-cat">{it.categoryTitle}</span>
+          </>
+        ) : (
+          <span className="lot-mark">{it.mark}</span>
+        )}
         {it.guarantee && <span className="lot-badge">✓ {it.guarantee}</span>}
       </div>
       <div className="lot-body">

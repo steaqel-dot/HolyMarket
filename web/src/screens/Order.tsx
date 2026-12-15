@@ -49,8 +49,15 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
 
   return (
     <article className="order">
+      {order.status === "completed" && (
+        <div className="success band">
+          <svg className="success-ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" /><path d="M26 41l9 9 19-20" /></svg>
+          <h1>Покупка завершена</h1>
+          <p className="muted small">Данные для входа ниже. Смените пароль сразу после входа.</p>
+        </div>
+      )}
       <div className="item-hero band">
-        <Mark mark={order.mark} image={order.image} size={64} />
+        <Mark mark={order.mark} image={order.image} cat={order.category} size={64} />
         <div className="item-head">
           <p className="muted small">{order.categoryTitle} · {dateTime(order.createdAt)}</p>
           <h1>{order.title}</h1>

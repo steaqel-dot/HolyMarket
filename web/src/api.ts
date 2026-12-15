@@ -1,5 +1,8 @@
 import { initData } from "./tg";
 
+// Run the function in the database's region (Singapore): one trip from the
+// phone instead of a Frankfurt↔Singapore trip for every database query.
+const REGION = "ap-southeast-1";
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") ?? "";
 
 export class ApiError extends Error {
@@ -12,7 +15,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   if (!BASE) throw new ApiError(0, "not_configured", "VITE_API_URL не задан при сборке");
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, {
+    res = await fetch(`${BASE}${path}${path.includes("?") ? "&" : "?"}forceFunctionRegion=${REGION}`, {
       method: opts.method ?? "GET",
       headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -41,7 +44,7 @@ export type Filter =
   | { id: string; label: string; type: "toggle"; param: string; value: string }
   | { id: string; label: string; type: "games" };
 
-export interface Category { slug: string; title: string; mark: string; hasGames: boolean; filters: Filter[] }
+export interface Category { slug: string; title: string; mark: string; hasGames: boolean; filters: Filter[]; group?: "games" | "social" }
 export interface Meta { categories: Category[]; sorts: { id: string; label: string }[] }
 export interface Spec { label: string; value: string }
 
