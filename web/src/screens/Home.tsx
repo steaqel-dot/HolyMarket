@@ -57,6 +57,12 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
     return () => clearInterval(t);
   }, [active, hitCats.length]);
 
+  useEffect(() => {
+    if (prev == null) return;
+    const t = setTimeout(() => setPrev(null), 800);
+    return () => clearTimeout(t);
+  }, [prev, idx]);
+
   const cur = hitCats[idx];
   const curData = cur ? data[cur.slug] : undefined;
   const hit = curData?.items?.length ? [...curData.items].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
@@ -92,11 +98,10 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
               onClick={() => { if (!swiped.current) open(cur.slug); }}
               onKeyDown={(e) => e.key === "Enter" && open(cur.slug)}>
               {prev != null && hitCats[prev] && prev !== idx && (
-                <div className="hit-layer" key={`p${prev}`}><HitArt slug={hitCats[prev].slug} mark={hitCats[prev].mark} /></div>
+                <div className="hit-layer out" key={`p${prev}`}><HitArt slug={hitCats[prev].slug} mark={hitCats[prev].mark} items={data[hitCats[prev].slug]?.items ?? null} /></div>
               )}
               <div className="hit-layer in" key={`c${idx}`}>
-                <HitArt slug={cur.slug} mark={cur.mark} />
-                {hit?.image && <img className="hit-img" src={hit.image} alt="" />}
+                <HitArt slug={cur.slug} mark={cur.mark} items={curData?.items ?? null} />
               </div>
               <div className="hit-copy" key={`t${idx}`}>
                 <div className="hit-kicker">ХИТ НЕДЕЛИ · {cur.title.toUpperCase()}</div>

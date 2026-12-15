@@ -1,145 +1,139 @@
+import { useState, type ReactNode } from "react";
+import type { ListItem } from "../api";
 import { gradientOf } from "../format";
+import { money } from "../money";
 
 /**
- * Animated, themed backdrop for the "hit of the week" card: each platform gets
- * its own little scene (paper planes for Telegram, steam and a gamepad for
- * Steam, a storm for Fortnite…). Pure SVG + CSS, no brand logos.
+ * Backdrop of the "hit of the week" card: a marketplace conveyor. Three rows
+ * drift sideways at different speeds and directions: themed tags, the real
+ * lots of the category (cover, title, price) and themed tiles. Rows are pure
+ * HTML moved with one CSS transform each, and loop seamlessly because every
+ * row holds its set twice.
  */
-export function HitArt({ slug, mark }: { slug: string; mark: string }) {
-  const Scene = SCENES[slug];
+export function HitArt({ slug, mark, items }: { slug: string; mark: string; items: ListItem[] | null }) {
+  const t = THEMES[slug] ?? generic(mark);
+  const lots = (items ?? []).slice(0, 10);
   return (
-    <div className="hs-wrap" aria-hidden="true">
-      {Scene ? <Scene /> : <Generic slug={slug} mark={mark} />}
+    <div className="cv" aria-hidden="true" style={{ background: t.bg ?? gradientOf(slug, mark) }}>
+      <Row speed={46} cls="cv-tags">
+        {t.tags.map((x) => <span key={x} className="cv-tag"><i style={{ background: t.dot }} />{x}</span>)}
+      </Row>
+      <Row speed={36} reverse cls="cv-lots">
+        {lots.length
+          ? lots.map((it) => <LotChip key={it.id} it={it} />)
+          : t.tags.map((x, i) => <span key={x} className="cv-lot ghost"><span className="cv-thumb" style={{ background: t.tile(i).bg }}>{t.tile(i).body}</span><span className="cv-lt"><b>{x}</b><span>{mark}</span></span></span>)}
+      </Row>
+      <Row speed={54} cls="cv-tiles">
+        {Array.from({ length: 8 }, (_, i) => {
+          const x = t.tile(i);
+          return <span key={i} className="cv-tile" style={{ background: x.bg }}>{x.body}{x.label && <em>{x.label}</em>}</span>;
+        })}
+      </Row>
+      <div className="cv-shade" />
     </div>
   );
 }
 
-const box = { viewBox: "0 0 360 280", preserveAspectRatio: "xMidYMid slice", className: "hs" } as const;
-
-function Bg({ id, stops }: { id: string; stops: string[] }) {
+function Row({ children, speed, reverse, cls }: { children: ReactNode[]; speed: number; reverse?: boolean; cls: string }) {
+  // Repeat short sets so one half is always wider than the card.
+  const set = children.length >= 6 ? children : [...children, ...children, ...children].slice(0, Math.max(6, children.length));
   return (
-    <>
-      <defs>
-        <linearGradient id={`hg-${id}`} x1="0" y1="0" x2="1" y2="1">
-          {stops.map((c, i) => <stop key={c} offset={i / (stops.length - 1)} stopColor={c} />)}
-        </linearGradient>
-        <radialGradient id={`hl-${id}`} cx="0.85" cy="0.1" r="0.7">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.28" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="360" height="280" fill={`url(#hg-${id})`} />
-      <rect width="360" height="280" fill={`url(#hl-${id})`} />
-    </>
+    <div className={`cv-row ${cls}`}>
+      <div className={`cv-track ${reverse ? "rev" : ""}`} style={{ animationDuration: `${speed}s` }}>
+        {set.map((c, i) => <span className="cv-cell" key={`a${i}`}>{c}</span>)}
+        {set.map((c, i) => <span className="cv-cell" key={`b${i}`}>{c}</span>)}
+      </div>
+    </div>
   );
 }
 
-const SCENES: Record<string, () => JSX.Element> = {
-  steam: () => (
-    <svg {...box}>
-      <Bg id="steam" stops={["#0b1a2c", "#1b4f84", "#3d8fd6"]} />
-      <g className="spin slow" opacity="0.16" fill="none" stroke="#fff" strokeWidth="10">
-        <circle cx="300" cy="70" r="46" />
-        {Array.from({ length: 8 }, (_, i) => <rect key={i} x="292" y="10" width="16" height="18" rx="3" fill="#fff" stroke="none" transform={`rotate(${i * 45} 300 70)`} />)}
-      </g>
-      <g opacity="0.22" fill="#fff">
-        <path d="M196 168c14-10 38-12 58-6 8 3 14 3 22 0 20-6 44-4 58 6 18 13 26 56 14 74-8 12-24 10-34-2l-14-18h-56l-14 18c-10 12-26 14-34 2-12-18-4-61 14-74z" />
-      </g>
-      <g fill="#0b1a2c" opacity="0.55">
-        <rect x="222" y="190" width="28" height="8" rx="3" /><rect x="232" y="180" width="8" height="28" rx="3" />
-        <circle cx="300" cy="186" r="6" /><circle cx="314" cy="200" r="6" />
-      </g>
-      {[0, 1, 2, 3].map((i) => (
-        <g key={i} className={`drift d${i}`} fill="#fff" opacity="0.18">
-          <circle cx={70 + i * 62} cy="250" r="20" /><circle cx={88 + i * 62} cy="238" r="16" /><circle cx={56 + i * 62} cy="240" r="13" />
-        </g>
-      ))}
-    </svg>
-  ),
-  telegram: () => (
-    <svg {...box}>
-      <Bg id="tg" stops={["#06324a", "#0284c7", "#38bdf8"]} />
-      <path d="M-20 230 C 80 150, 160 250, 260 150 S 380 60, 400 40" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="2" strokeDasharray="6 9" className="dash" />
-      <g className="fly">
-        <path d="M0 0 L46 -18 L30 22 L20 8 Z" fill="#fff" opacity="0.92" />
-        <path d="M20 8 L46 -18 L14 4 Z" fill="#cfe9fb" />
-      </g>
-      <g className="fly f2" opacity="0.6">
-        <path d="M0 0 L30 -12 L20 14 L13 5 Z" fill="#fff" />
-      </g>
-      <g className="bob" opacity="0.3" fill="#fff">
-        <rect x="220" y="196" width="92" height="34" rx="17" />
-        <path d="M300 226 l14 12 -2-16z" />
-      </g>
-      <g className="bob b2" opacity="0.22" fill="#fff">
-        <rect x="248" y="150" width="70" height="28" rx="14" />
-      </g>
-    </svg>
-  ),
-  fortnite: () => (
-    <svg {...box}>
-      <Bg id="fn" stops={["#1e0b4b", "#6d28d9", "#c084fc"]} />
-      <circle className="spin" cx="290" cy="150" r="120" fill="none" stroke="#e9d5ff" strokeOpacity="0.35" strokeWidth="3" strokeDasharray="14 10" />
-      <circle cx="290" cy="150" r="96" fill="#a855f7" fillOpacity="0.18" />
-      <path className="flash" d="M262 64 l-24 52 h22 l-16 46 42-62 h-22 l18-36z" fill="#fde047" />
-      <path className="flash f2" d="M322 120 l-14 30 h13 l-9 26 24-36 h-13 l10-20z" fill="#fde047" opacity="0.8" />
-      {[[214, 210, 26], [320, 230, 18], [186, 150, 14]].map(([x, y, s], i) => (
-        <g key={i} className={`bob b${i}`}><rect x={x} y={y} width={s} height={s} rx="4" fill="#fff" opacity="0.22" transform={`rotate(18 ${x} ${y})`} /></g>
-      ))}
-    </svg>
-  ),
-  riot: () => (
-    <svg {...box}>
-      <Bg id="rt" stops={["#2a0710", "#be123c", "#fb7185"]} />
-      <g opacity="0.2" fill="#fff">
-        <path d="M180 0 L250 0 L170 280 L100 280 Z" />
-        <path d="M300 0 L330 0 L250 280 L220 280 Z" />
-      </g>
-      <g className="spin slow" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="3">
-        <circle cx="285" cy="150" r="50" />
-        <path d="M285 86v32M285 182v32M221 150h32M317 150h32" />
-      </g>
-      <circle cx="285" cy="150" r="5" fill="#fff" className="flash" />
-      {[[200, 60, 0], [240, 230, 1], [330, 40, 2]].map(([x, y, i]) => (
-        <path key={i} className={`bob b${i}`} d={`M${x} ${y} l18 -10 l-6 26 z`} fill="#fff" opacity="0.35" />
-      ))}
-    </svg>
-  ),
-  mihoyo: () => (
-    <svg {...box}>
-      <Bg id="hy" stops={["#2b1404", "#b45309", "#fbbf24"]} />
-      <path d="M200 60 L250 110 L300 80 L330 150 L270 210" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="1.5" />
-      {[[200, 60], [250, 110], [300, 80], [330, 150], [270, 210]].map(([x, y], i) => (
-        <circle key={i} className={`twinkle t${i % 3}`} cx={x} cy={y} r="4" fill="#fff" />
-      ))}
-      <g transform="translate(290 170)"><g className="spin slow">
-        <path d="M0 -58 L10 -10 L58 0 L10 10 L0 58 L-10 10 L-58 0 L-10 -10 Z" fill="#fff" opacity="0.28" />
-      </g></g>
-      {[[170, 230], [340, 40], [220, 30]].map(([x, y], i) => <circle key={i} className={`twinkle t${i}`} cx={x} cy={y} r="2.5" fill="#fff" />)}
-    </svg>
-  ),
-  supercell: () => (
-    <svg {...box}>
-      <Bg id="sc" stops={["#0f2a6b", "#1d4ed8", "#f59e0b"]} />
-      <path className="bob" d="M226 130 L244 84 L270 116 L290 72 L310 116 L336 84 L354 130 Z" fill="#fde68a" opacity="0.9" />
-      <rect className="bob" x="226" y="130" width="128" height="16" rx="4" fill="#f59e0b" />
-      {[[200, 210, 0], [300, 220, 1], [250, 190, 2]].map(([x, y, i]) => (
-        <ellipse key={i} className={`coin c${i}`} cx={x} cy={y} rx="16" ry="16" fill="#fbbf24" stroke="#fde68a" strokeWidth="3" />
-      ))}
-      <path className="bob b2" d="M180 90 l14 -14 h16 l14 14 -22 26z" fill="#a5f3fc" opacity="0.85" />
-    </svg>
-  ),
+function LotChip({ it }: { it: ListItem }) {
+  const [broken, setBroken] = useState(false);
+  const sub = [money(it.price), it.summary[0] && `${it.summary[0].label.toLowerCase()} ${it.summary[0].value}`].filter(Boolean).join(" · ");
+  return (
+    <span className="cv-lot">
+      <span className="cv-thumb" style={{ background: gradientOf(it.category, it.mark) }}>
+        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} /> : it.mark}
+      </span>
+      <span className="cv-lt"><b>{it.title}</b><span>{sub}</span></span>
+    </span>
+  );
+}
+
+type Tile = { bg: string; body: ReactNode; label?: string };
+type Theme = { bg?: string; dot: string; tags: string[]; tile: (i: number) => Tile };
+
+const pick = <T,>(a: T[], i: number) => a[i % a.length];
+
+const SVG = {
+  trophy: <svg viewBox="0 0 24 24"><path d="M7 4h10v3a5 5 0 01-10 0V4zM5 5H3v2a3 3 0 003 3M19 5h2v2a3 3 0 01-3 3M12 12v4M8 20h8M9 16h6v4H9z" /></svg>,
+  crown: <svg viewBox="0 0 24 24"><path d="M3 8l4 4 5-6 5 6 4-4-2 11H5L3 8z" /></svg>,
+  gem: <svg viewBox="0 0 24 24"><path d="M6 4h12l4 6-10 11L2 10l4-6zM2 10h20M9 4l3 17 3-17" /></svg>,
+  star: <svg viewBox="0 0 24 24"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z" /></svg>,
+  person: <svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 110 8 4 4 0 010-8zM4 21c1-5 4-8 8-8s7 3 8 8" /></svg>,
+  shield: <svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z" /></svg>,
+  pad: <svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 015 5v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a5 5 0 015-5zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01" /></svg>,
 };
 
-function Generic({ slug, mark }: { slug: string; mark: string }) {
-  return (
-    <div className="hs-generic" style={{ background: gradientOf(slug, mark) }}>
-      <span className="hit-art">{mark}</span>
-      <svg {...box}>
-        {[[220, 60, 0], [300, 200, 1], [180, 220, 2], [330, 100, 0]].map(([x, y, i], k) => (
-          <circle key={k} className={`bob b${i}`} cx={x} cy={y} r={10 + k * 4} fill="#fff" opacity="0.14" />
-        ))}
-      </svg>
-    </div>
-  );
+const AV = ["#f97316", "#a855f7", "#22c55e", "#0ea5e9", "#ec4899", "#eab308", "#14b8a6", "#6366f1"];
+
+const THEMES: Record<string, Theme> = {
+  steam: {
+    bg: "linear-gradient(135deg,#0b1a2c,#1b4f84 55%,#3d8fd6)", dot: "#66c0f4",
+    tags: ["Уровень Steam 42", "CS2 Prime", "Инвентарь $120", "Steam Guard", "Родная почта", "1 200 часов", "Значки 38", "Без VAC"],
+    tile: (i) => ({
+      bg: pick(["linear-gradient(160deg,#1e3a8a,#3b82f6)", "linear-gradient(160deg,#7c2d12,#f97316)", "linear-gradient(160deg,#14532d,#22c55e)", "linear-gradient(160deg,#4c1d95,#a855f7)", "linear-gradient(160deg,#7f1d1d,#ef4444)"], i),
+      body: SVG.pad, label: pick(["CS2", "Dota 2", "Rust", "GTA V", "PUBG", "Elden Ring", "RDR 2", "Apex"], i),
+    }),
+  },
+  telegram: {
+    bg: "linear-gradient(135deg,#06324a,#0284c7 55%,#38bdf8)", dot: "#7dd3fc",
+    tags: ["Telegram Premium", "Аккаунт 2016 г.", "Stars 2 500", "Сессия tdata", "Короткий @username", "Номер +888", "Канал 10k", "2FA"],
+    tile: (i) => ({
+      bg: `linear-gradient(140deg, ${pick(AV, i)}, ${pick(AV, i + 3)})`,
+      body: <b className="cv-ava">{pick(["A", "M", "K", "D", "S", "N", "V", "E"], i)}</b>,
+      label: pick(["@alex", "@mira", "@kdev", "@dan", "@sky", "@neo", "@vlad", "@eva"], i),
+    }),
+  },
+  fortnite: {
+    bg: "linear-gradient(135deg,#1e0b4b,#6d28d9 55%,#c084fc)", dot: "#fde047",
+    tags: ["V-Bucks 13 500", "Black Knight", "Renegade Raider", "Боевой пропуск", "Save the World", "Уровень 210", "120 скинов", "Эмоции 64"],
+    tile: (i) => ({
+      bg: pick(["linear-gradient(160deg,#b45309,#fbbf24)", "linear-gradient(160deg,#6b21a8,#c084fc)", "linear-gradient(160deg,#1e40af,#60a5fa)", "linear-gradient(160deg,#166534,#4ade80)"], i),
+      body: SVG.person, label: pick(["Легенд.", "Эпич.", "Редкий", "Необычн."], i),
+    }),
+  },
+  riot: {
+    bg: "linear-gradient(135deg,#2a0710,#be123c 55%,#fb7185)", dot: "#fecdd3",
+    tags: ["Radiant", "Immortal 3", "VP 5 350", "Ascendant 2", "LoL · Diamond", "Prime Vandal", "Все агенты", "Чистая история"],
+    tile: (i) => ({
+      bg: pick(["linear-gradient(160deg,#fde68a,#f59e0b)", "linear-gradient(160deg,#9f1239,#f43f5e)", "linear-gradient(160deg,#065f46,#34d399)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#4c1d95,#a78bfa)"], i),
+      body: SVG.shield, label: pick(["Radiant", "Immortal", "Ascendant", "Diamond", "Platinum"], i),
+    }),
+  },
+  supercell: {
+    bg: "linear-gradient(135deg,#0f2a6b,#1d4ed8 55%,#f59e0b)", dot: "#fde68a",
+    tags: ["Brawl Stars", "35 000 кубков", "Clash Royale", "Король 14", "Clash of Clans", "Ратуша 16", "Все бойцы", "Supercell ID"],
+    tile: (i) => ({
+      bg: pick(["linear-gradient(160deg,#b45309,#fbbf24)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#7e22ce,#e879f9)"], i),
+      body: pick([SVG.trophy, SVG.crown, SVG.gem], i), label: pick(["Кубки", "Корона", "Гемы"], i),
+    }),
+  },
+  mihoyo: {
+    bg: "linear-gradient(135deg,#2b1404,#b45309 55%,#fbbf24)", dot: "#fef3c7",
+    tags: ["Genshin · AR 60", "Honkai: Star Rail", "Zenless Zone Zero", "5★ персонажи ×12", "Примогемы 24 000", "Сигнатурное оружие", "Все регионы"],
+    tile: (i) => ({
+      bg: pick(["linear-gradient(160deg,#b45309,#fde68a)", "linear-gradient(160deg,#6d28d9,#c4b5fd)", "linear-gradient(160deg,#0e7490,#67e8f9)"], i),
+      body: SVG.star, label: pick(["5★", "4★", "5★"], i),
+    }),
+  },
+};
+
+function generic(mark: string): Theme {
+  return {
+    dot: "#fff",
+    tags: ["Гарантия", "Родная почта", "Выдача сразу", "Проверенный лот", "Полный доступ", "Смена данных"],
+    tile: (i) => ({ bg: `rgba(255,255,255,${0.1 + (i % 3) * 0.05})`, body: <b className="cv-ava">{mark}</b> }),
+  };
 }
+
