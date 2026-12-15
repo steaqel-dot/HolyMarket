@@ -73,6 +73,15 @@ function lookOf(slug: string) {
   return { obj: "gamepad", c1: `hsl(${h} 70% 45%)`, c2: `hsl(${h} 90% 75%)` };
 }
 
+// Owner-supplied card images (public/category-cards), used as-is.
+const CARD_IMG: Record<string, string> = {
+  steam: "steam.jpg", telegram: "telegram.jpg", fortnite: "fortnite.jpg", riot: "valorant-lol.jpg",
+  mihoyo: "genshin-hsr-zzz.jpg", supercell: "supercell.jpg", epicgames: "epicgames.jpg", battlenet: "battlenet.jpg",
+  ea: "ea.jpg", uplay: "ubisoft.jpg", socialclub: "rockstar.jpg", roblox: "roblox.jpg", minecraft: "minecraft.jpg",
+  "world-of-tanks": "world-of-tanks.jpg", "wot-blitz": "wot-blitz.jpg", "escape-from-tarkov": "escape-from-tarkov.jpg",
+  warface: "warface.jpg",
+};
+
 const plural = (n: number) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? "аккаунт" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "аккаунта" : "аккаунтов";
@@ -96,6 +105,7 @@ function AccCard({ c, onOpen }: { c: Cat; onOpen: () => void }) {
   const [seen, setSeen] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [objOk, setObjOk] = useState(true);
+  const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") { setRun(true); setSeen(true); return; }
@@ -119,8 +129,13 @@ function AccCard({ c, onOpen }: { c: Cat; onOpen: () => void }) {
   };
   const untilt = (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); };
   return (
-    <button ref={ref} className={`acc-card v3 ${run ? "run" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
+    <button ref={ref} className={`acc-card v3 ${run ? "run" : ""} ${CARD_IMG[c.slug] && photoOk ? "has-photo" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
       style={{ ["--c1" as string]: look.c1, ["--c2" as string]: look.c2 }}>
+      {CARD_IMG[c.slug] && photoOk && (
+        <span className="ac-photo" aria-hidden="true">
+          <img src={`${import.meta.env.BASE_URL}category-cards/${CARD_IMG[c.slug]}`} alt="" decoding="async" onError={() => setPhotoOk(false)} />
+        </span>
+      )}
       <span className="ac-atmo" aria-hidden="true">
         {bg && <img src={bg.src} style={{ objectPosition: bg.pos }} alt="" decoding="async" loading="lazy" />}
       </span>
