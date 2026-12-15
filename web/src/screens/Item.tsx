@@ -4,7 +4,7 @@ import { api, ApiError, type ItemDetail, newKey, type Order } from "../api";
 import { gradientOf } from "../format";
 import { money } from "../money";
 import { haptic } from "../tg";
-import { Notice, Sheet, toast, useMainButton } from "../ui/kit";
+import { Notice, Sheet, toast } from "../ui/kit";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
   skins: "Скины", pickaxes: "Кирки", dances: "Эмоции", gliders: "Дельтапланы",
@@ -13,7 +13,7 @@ const IMAGE_TYPE_LABELS: Record<string, string> = {
 
 type Stage = "idle" | "confirm" | "paying";
 
-export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: boolean }) {
+export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean }) {
   const [item, setItem] = useState<ItemDetail | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [stage, setStage] = useState<Stage>("idle");
@@ -68,23 +68,20 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
     }
   };
 
-  const fallback = useMainButton({
-    text: stage === "idle" ? `Купить за ${price != null ? money(price) : ""}` : `Оплатить ${price != null ? money(price) : ""}`,
-    visible: active && !!item?.available,
-    disabled: stage !== "idle" && !enough,
-    progress: stage === "paying",
-    onClick: () => (stage === "idle" ? openConfirm() : pay()),
-  });
+  // The glass buy bar lives in the page, so Telegram's MainButton is not used.
+  const fallback = true;
 
   if (error) return <Notice title={error.status === 404 ? "Лот недоступен" : "Не удалось загрузить лот"} text={error.message} action="Повторить" onAction={load} />;
   if (!item) return <ItemSkeleton />;
 
   return (
     <article className="item">
-      <div className="item-hero band">
-        {item.images[0] ? <img className="item-cover" src={item.images[0]} alt="" /> : <div className="item-cover gen" style={{ background: gradientOf(item.category, item.mark) }}><span>{item.mark}</span>{item.guarantee && <span className="lot-badge">✓ гарантия {item.guarantee}</span>}</div>}
+      <div className="art-hero band">
+        <div className="art-bg" style={{ background: gradientOf(item.category, item.mark) }}>
+          {item.images[0] ? <img src={item.images[0]} alt="" /> : <span className="hit-art" aria-hidden="true">{item.mark}</span>}
+        </div>
         <div className="item-head">
-          <p className="muted small">{item.categoryTitle}</p>
+          <p className="eyebrow">{item.categoryTitle}</p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
           <div className="item-status">

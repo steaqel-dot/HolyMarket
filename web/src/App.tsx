@@ -77,6 +77,12 @@ export function App() {
     refreshMe, me, meta,
   };
   useBackButton(stack.length > 1 ? nav.back : null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(scrollY > 8);
+    on(); addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, []);
 
   if (!inTelegram && !import.meta.env.DEV) {
     return <div className="center"><Notice title="Откройте HolyMarket в Telegram" text="Магазин работает как Mini App: авторизация и баланс привязаны к вашему Telegram-аккаунту." /></div>;
@@ -98,8 +104,13 @@ export function App() {
 
   return (
     <div className={`app ${showTabs ? "with-tabs" : ""}`}>
-      <header className="top">
-        <div className="brand"><i className="logo" aria-hidden="true">H</i><span>Holy<b>Market</b></span></div>
+      <header className={`top ${scrolled || stack.length > 1 ? "scrolled" : ""}`}>
+        {root === "home" && showTabs ? (
+          <div className="today">
+            <span>{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</span>
+            <b>Сегодня</b>
+          </div>
+        ) : <div className="brand"><i className="logo" aria-hidden="true">H</i><span>Holy<b>Market</b></span></div>}
         {me && (
           <div className="top-right">
             <button className="balance" onClick={() => nav.push({ name: "topup" })} aria-label="Пополнить баланс">
