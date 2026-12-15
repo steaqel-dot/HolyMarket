@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { dateTime } from "../format";
 import { usd } from "../money";
-import { endDate, ORDER_CLASS, RENT_MARK, RENT_SHORT, type RentCategory, type RentItem, type RentOrder } from "../rent";
+import type { Nav } from "../App";
+import { endDate, ORDER_CLASS, RENT_MARK, RENT_SHORT, resetRentMeta, type RentCategory, type RentItem, type RentOrder } from "../rent";
 import { confirmDialog } from "../tg";
 import { Copy, Mark, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { useLoad } from "./Admin";
@@ -25,7 +26,7 @@ interface Overview {
   orders: Record<string, number>; active_rentals: number; errors_24h: number;
 }
 
-export function RentAdmin() {
+export function RentAdmin({ nav }: { nav: Nav }) {
   const [sub, setSub] = useState<Sub>("status");
   return (
     <>
@@ -34,7 +35,7 @@ export function RentAdmin() {
       </div>
       {sub === "status" && <Status />}
       {sub === "settings" && <Settings />}
-      {sub === "catalog" && <Catalog />}
+      {sub === "catalog" && <Catalog nav={nav} />}
       {sub === "orders" && <Orders />}
       {sub === "rentals" && <Rentals />}
       {sub === "errors" && <Errors />}
@@ -91,13 +92,27 @@ function Settings() {
   if (!cfg || !pricing) return <Rows n={3} />;
   const setCat = (c: RentCategory, patch: Partial<CatCfg>) => setCfg({ ...cfg, categories: { ...cfg.categories, [c]: { ...cfg.categories[c], ...patch } } });
   const setRule = (c: RentCategory, patch: Partial<Rule>) => setPricing({ ...pricing, [c]: { ...pricing[c], ...patch } });
+  // The on/off switch is saved at once (with the rest of the form), so it never
+  // looks switched on while the server still has the category off.
+  const toggle = async (c: RentCategory, enabled: boolean) => {
+    const next = { ...cfg, categories: { ...cfg.categories, [c]: { ...cfg.categories[c], enabled } } };
+    setCfg(next); setBusy(true);
+    try {
+      await api("/admin/rent/settings", { method: "PUT", body: { config: next, pricing } });
+      resetRentMeta();
+      toast(enabled ? `${RENT_SHORT[c]}: включено` : `${RENT_SHORT[c]}: выключено`);
+    } catch (e) {
+      setCfg(cfg);
+      toast((e as ApiError).message, "err");
+    } finally { setBusy(false); }
+  };
   return (
     <>
       {CATS.map((c) => (
         <section key={c} className="band">
           <div className="rent-cfg-head">
             <h2>{RENT_SHORT[c]}</h2>
-            <label className="switch"><input type="checkbox" checked={cfg.categories[c].enabled} onChange={(e) => setCat(c, { enabled: e.target.checked })} /><span>{cfg.categories[c].enabled ? "Включена" : "Выключена"}</span></label>
+            <label className="switch"><input type="checkbox" disabled={busy} checked={cfg.categories[c].enabled} onChange={(e) => toggle(c, e.target.checked)} /><span>{cfg.categories[c].enabled ? "Включена" : "Выключена"}</span></label>
           </div>
           <div className="grid3">
             <label className="field">Наценка, %<input inputMode="decimal" value={pricing[c].markup_percent} onChange={(e) => setRule(c, { markup_percent: Number(e.target.value) })} /></label>
@@ -116,7 +131,7 @@ function Settings() {
         <div className="row-actions">
           <button className="btn" disabled={busy} onClick={async () => {
             setBusy(true);
-            try { await api("/admin/rent/settings", { method: "PUT", body: { config: cfg, pricing } }); toast("Сохранено"); reload(); }
+            try { await api("/admin/rent/settings", { method: "PUT", body: { config: cfg, pricing } }); resetRentMeta(); toast("Сохранено"); reload(); }
             catch (e) { toast((e as ApiError).message, "err"); } finally { setBusy(false); }
           }}>{busy ? "Сохраняем…" : "Сохранить"}</button>
         </div>
@@ -125,28 +140,36 @@ function Settings() {
   );
 }
 
-function Catalog() {
+function Catalog({ nav }: { nav: Nav }) {
   const [cat, setCat] = useState<RentCategory>("gifts");
   const { data, error, reload } = useLoad<{ items: RentItem[]; stale: boolean }>(`/rent/catalog?category=${cat}&admin=1`);
+  const ov = useLoad<Overview>("/admin/rent/overview");
+  const enabled = ov.data?.config.categories[cat].enabled ?? false;
+  const open = () => {
+    if (!enabled) { toast(`«${RENT_SHORT[cat]}» выключена: включите её в «Категории и наценка»`, "err"); return; }
+    resetRentMeta();
+    nav.push({ name: "rent", cat });
+  };
   return (
     <>
       <div className="segment band">
         {CATS.map((c) => <button key={c} className={c === cat ? "on" : ""} onClick={() => setCat(c)}>{RENT_SHORT[c]}</button>)}
       </div>
+      {ov.data && !enabled && <div className="alert band">Категория выключена: покупатели её не видят. Включите её в «Категории и наценка».</div>}
       {error ? <Notice title="Ошибка" text={error.message} action="Повторить" onAction={reload} />
         : !data ? <Rows n={4} />
         : data.items.length === 0 ? <Notice title="Нет предложений" />
         : (
           <div className="list">
             {data.items.map((it) => (
-              <div key={it.id} className="row static">
+              <button key={it.id} className="row" onClick={open}>
                 <Mark mark={RENT_MARK[it.category]} image={it.image} />
                 <div className="row-main">
                   <div className="row-title">{it.name}</div>
                   <div className="row-meta"><span className="muted">{it.min_days}–{it.max_days} дн.</span><span className="muted">закупка {usd(it.cost_per_day_usd ?? 0)}/день</span></div>
                 </div>
                 <div className="row-price">{usd(it.per_day_usd)}<span className="muted small">/день</span></div>
-              </div>
+              </button>
             ))}
           </div>
         )}

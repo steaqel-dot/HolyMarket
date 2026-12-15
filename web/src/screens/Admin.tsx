@@ -29,7 +29,7 @@ export function Admin({ nav }: { nav: Nav }) {
       {tab === "overview" && <Overview />}
       {tab === "lzt" && <LztBalance />}
       {tab === "sms" && <SmsAdmin />}
-      {tab === "rent" && <RentAdmin />}
+      {tab === "rent" && <RentAdmin nav={nav} />}
       {tab === "orders" && <OrdersAdmin />}
       {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}

@@ -30,7 +30,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   }, [first?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [rent, setRent] = useState<RentMeta | null>(null);
-  useEffect(() => { rentMeta().then(setRent).catch(() => {}); }, []);
+  useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
   const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
 
   const shown = more ? cats : cats.slice(0, FIRST_TILES);

@@ -47,6 +47,8 @@ export function rentMeta(): Promise<RentMeta> {
   metaPromise ??= api<RentMeta>("/rent/meta").catch((e) => { metaPromise = null; throw e; });
   return metaPromise;
 }
+/** Forget cached meta (after the admin changes categories). */
+export function resetRentMeta(): void { metaPromise = null; }
 
 const FINAL = new Set(["completed", "refunded", "review"]);
 /** Polls an order until it settles (or ~90 s pass). */
