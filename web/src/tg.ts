@@ -44,8 +44,9 @@ export function openLink(url: string) {
 
 export function setupTheme() {
   const apply = () => {
-    // The neon store theme is dark-only.
-    document.documentElement.dataset.theme = "dark";
+    // Follow Telegram's light/dark theme (or the system one in a browser).
+    const scheme = wa?.colorScheme ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    document.documentElement.dataset.theme = scheme;
     const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     try { wa?.setHeaderColor?.(bg); wa?.setBackgroundColor?.(bg); } catch { /* older clients */ }
   };
