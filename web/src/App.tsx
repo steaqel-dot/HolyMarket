@@ -1,3 +1,4 @@
+import { Hub } from "./screens/Hub";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Me, type Meta } from "./api";
 import { startRates, useMoney } from "./money";
@@ -27,6 +28,7 @@ export type Route =
   | { name: "accounts" }
   | { name: "catalog"; cat: string; q?: string }
   | { name: "search" }
+  | { name: "hub" }
   | { name: "profile" }
   | { name: "history" }
   | { name: "item"; id: number }
@@ -98,7 +100,7 @@ export function App() {
 
   const tabs: { r: Route; label: string; icon: string }[] = [
     { r: { name: "home" }, label: "Главная", icon: ICONS.home },
-    { r: { name: "search" }, label: "Поиск", icon: ICONS.search },
+    { r: { name: "hub" }, label: "Общее", icon: ICONS.grid },
     { r: { name: "orders" }, label: "Покупки", icon: ICONS.bag },
     { r: { name: "profile" }, label: "Профиль", icon: ICONS.user },
     ...(me?.isAdmin ? [{ r: { name: "admin" } as Route, label: "Админ", icon: ICONS.shield }] : []),
@@ -155,6 +157,7 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "accounts": return <Accounts nav={nav} />;
     case "catalog": return <Catalog nav={nav} active={active} initial={r.cat} initialQ={r.q} />;
     case "search": return <SearchScreen nav={nav} active={active} />;
+    case "hub": return <Hub nav={nav} active={active} />;
     case "profile": return <Profile nav={nav} active={active} />;
     case "history": return <BalanceHistory active={active} />;
     case "item": return <ItemScreen id={r.id} nav={nav} active={active} />;
