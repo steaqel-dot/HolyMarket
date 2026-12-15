@@ -3,17 +3,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
 import { money } from "../money";
-import { fmtQty, SMM_HINT, SMM_PLATFORMS, SMM_TITLE, smmMeta, smmPrice, type SmmMeta, type SmmOrder, type SmmPlatform, type SmmService } from "../smm";
+import { fmtQty, SMM_KIND, SMM_KIND_ORDER, SMM_PLATFORMS, SMM_TITLE, smmCards, smmLinkHint, smmMeta, smmPrice, type SmmCard, type SmmKind, type SmmMeta, type SmmOrder, type SmmPlatform, type SmmService } from "../smm";
 import { haptic } from "../tg";
 import { Notice, Rows, Sheet, toast } from "../ui/kit";
+
+type Sort = "cheap" | "expensive";
 
 export function SmmScreen({ nav, initial }: { nav: Nav; initial?: SmmPlatform }) {
   const [meta, setMeta] = useState<SmmMeta | null>(null);
   const [platform, setPlatform] = useState<SmmPlatform>(initial ?? "telegram");
   const [services, setServices] = useState<SmmService[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [kind, setKind] = useState<SmmKind | null>(null);
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<SmmService | null>(null);
+  const [sort, setSort] = useState<Sort>("cheap");
+  const [flt, setFlt] = useState({ guarantee: false, fast: false, premium: false });
+  const [region, setRegion] = useState<string | null>(null);
+  const [open, setOpen] = useState<SmmCard | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { smmMeta().then(setMeta).catch((e) => setError(e as ApiError)); }, []);
   useEffect(() => {
@@ -21,61 +28,153 @@ export function SmmScreen({ nav, initial }: { nav: Nav; initial?: SmmPlatform })
     api<{ services: SmmService[] }>(`/smm/services?platform=${platform}`).then((r) => setServices(r.services)).catch((e) => setError(e as ApiError));
   }, [platform]);
 
-  const groups = useMemo(() => {
+  const cards = useMemo(() => smmCards(services ?? []), [services]);
+  const kinds = useMemo(() => {
+    const m = new Map<SmmKind, { n: number; from: number }>();
+    for (const c of cards) {
+      const k = m.get(c.kind) ?? { n: 0, from: Infinity };
+      m.set(c.kind, { n: k.n + 1, from: Math.min(k.from, c.s.per1000) });
+    }
+    return SMM_KIND_ORDER.filter((k) => m.has(k)).map((k) => ({ k, ...m.get(k)! }));
+  }, [cards]);
+
+  const inKind = useMemo(() => cards.filter((c) => c.kind === kind), [cards, kind]);
+  const regions = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of inKind) if (c.region) m.set(c.region, (m.get(c.region) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([r]) => r);
+  }, [inKind]);
+
+  const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const list = (services ?? []).filter((x) => !s || x.name.toLowerCase().includes(s) || x.category.toLowerCase().includes(s));
-    const m = new Map<string, SmmService[]>();
-    for (const x of list) m.set(x.category || "Другое", [...(m.get(x.category || "Другое") ?? []), x]);
-    return [...m.entries()];
-  }, [services, q]);
+    const base = s ? cards : inKind;
+    const list = base.filter((c) =>
+      (!s || c.title.toLowerCase().includes(s) || c.sub.toLowerCase().includes(s) || String(c.s.id) === s)
+      && (!flt.guarantee || c.guarantee) && (!flt.fast || c.fast) && (!flt.premium || c.premium)
+      && (!region || c.region === region));
+    return list.sort((a, b) => sort === "cheap" ? a.s.per1000 - b.s.per1000 : b.s.per1000 - a.s.per1000);
+  }, [cards, inKind, q, flt, region, sort]);
+
+  const best = useMemo(() => {
+    const cheap = [...shown].sort((a, b) => a.s.per1000 - b.s.per1000);
+    return { cheapest: cheap[0]?.s.id, optimal: cheap.find((c) => c.guarantee && c.s.id !== cheap[0]?.s.id)?.s.id };
+  }, [shown]);
+
+  const pickKind = (k: SmmKind) => {
+    haptic("select"); setKind(k); setQ(""); setRegion(null); setFlt({ guarantee: false, fast: false, premium: false });
+    requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const pickPlatform = (p: SmmPlatform) => { haptic("select"); setPlatform(p); setKind(null); setQ(""); setRegion(null); };
+  const toggle = (k: keyof typeof flt) => { haptic("select"); setFlt((f) => ({ ...f, [k]: !f[k] })); };
 
   const off = meta && !meta.enabled && !nav.me?.isAdmin;
+  const searching = q.trim().length > 0;
 
   return (
     <div className="smm">
       <div className="hero band">
         <h1>Накрутка</h1>
-        <p className="muted">Подписчики, просмотры и лайки. Оплата с баланса, запуск — сразу после оплаты.</p>
+        <p className="muted">Выберите соцсеть и что нужно — дальше покажем подходящие варианты с ценой за 1000.</p>
       </div>
       {off ? <Notice title="Раздел временно недоступен" text="Загляните чуть позже." /> : (
         <>
-          <div className="segment band" role="tablist">
+          <div className="smm-plat band" role="tablist">
             {SMM_PLATFORMS.map((p) => (
-              <button key={p} role="tab" aria-selected={p === platform} className={p === platform ? "on" : ""}
-                onClick={() => { haptic("select"); setPlatform(p); setQ(""); }}>{SMM_TITLE[p]}</button>
+              <button key={p} role="tab" aria-selected={p === platform} className={`smm-plat-b ${p}${p === platform ? " on" : ""}`} onClick={() => pickPlatform(p)}>
+                <span className={`smm-plat-ic ${p}`} aria-hidden="true">{PLAT_GLYPH[p]}</span>
+                <span>{SMM_TITLE[p]}</span>
+              </button>
             ))}
           </div>
+
           <div className="band">
             <label className="search smm-search">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 4.2 12.6l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" /></svg>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Поиск: ${SMM_TITLE[platform]}`} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Поиск по ${SMM_TITLE[platform]}`} />
+              {q && <button className="smm-clear" aria-label="Очистить" onClick={() => setQ("")}>×</button>}
             </label>
           </div>
+
           {error ? <Notice title="Не удалось загрузить услуги" text={error.message} />
-            : !services ? <Rows n={5} />
-            : groups.length === 0 ? <Notice title={q ? "Ничего не нашлось" : "Пока нет услуг"} text={q ? "Попробуйте другой запрос." : "Для этой платформы услуги скоро появятся."} />
-            : groups.map(([cat, list]) => (
-              <section key={cat} className="band smm-group">
-                <h2 className="smm-cat">{cat}</h2>
-                <div className="glist glass">
-                  {list.map((s) => (
-                    <button key={s.id} className="glist-row smm-row" onClick={() => { haptic("light"); setOpen(s); }}>
-                      <span className={`glist-ic smm-ic ${s.platform}`} aria-hidden="true">{SMM_TITLE[s.platform].slice(0, 2)}</span>
-                      <span className="glist-t"><b>{s.name}</b><span>от {fmtQty(s.min)} до {fmtQty(s.max)}{s.refill ? " · есть докрутка" : ""}</span></span>
-                      <span className="smm-price"><b>{money(s.per1000)}</b><span>за 1000</span></span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            ))}
+            : !services ? <div className="band smm-kinds">{Array.from({ length: 6 }, (_, i) => <div key={i} className="smm-kind skel" />)}</div>
+            : !cards.length ? <Notice title="Пока нет услуг" text="Для этой соцсети услуги скоро появятся." />
+            : (
+              <>
+                {!searching && (
+                  <section className="band">
+                    <h2 className="smm-h">Что нужно?</h2>
+                    <div className="smm-kinds">
+                      {kinds.map(({ k, n, from }) => (
+                        <button key={k} className={`smm-kind${kind === k ? " on" : ""}`} onClick={() => pickKind(k)}>
+                          <span className="smm-kind-ic" aria-hidden="true">{SMM_KIND[k].icon}</span>
+                          <b>{SMM_KIND[k].title}</b>
+                          <span className="smm-kind-sub">{SMM_KIND[k].hint}</span>
+                          <span className="smm-kind-price">от {money(from)} · {n} {plural(n, "вариант", "варианта", "вариантов")}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {(kind || searching) && (
+                  <section className="band smm-results" ref={listRef}>
+                    <div className="smm-results-head">
+                      <h2 className="smm-h">{searching ? "Результаты поиска" : `${SMM_KIND[kind!].icon} ${SMM_KIND[kind!].title}`}</h2>
+                      <button className="smm-sort" onClick={() => { haptic("select"); setSort(sort === "cheap" ? "expensive" : "cheap"); }}>
+                        {sort === "cheap" ? "Сначала дешёвые" : "Сначала дорогие"} ↕
+                      </button>
+                    </div>
+                    <div className="chips scroll smm-filters">
+                      <button className={flt.guarantee ? "chip on" : "chip"} onClick={() => toggle("guarantee")}>🛡 С гарантией</button>
+                      <button className={flt.fast ? "chip on" : "chip"} onClick={() => toggle("fast")}>⚡ Быстрый старт</button>
+                      <button className={flt.premium ? "chip on" : "chip"} onClick={() => toggle("premium")}>⭐ Премиум</button>
+                      {!searching && regions.map((r) => (
+                        <button key={r} className={region === r ? "chip on" : "chip"} onClick={() => { haptic("select"); setRegion(region === r ? null : r); }}>{r}</button>
+                      ))}
+                    </div>
+                    {shown.length === 0 ? <Notice title="Ничего не нашлось" text="Снимите фильтры или измените запрос." />
+                      : (
+                        <div className="smm-cards">
+                          {shown.slice(0, 120).map((c) => (
+                            <button key={c.s.id} className="smm-card glass" onClick={() => { haptic("light"); setOpen(c); }}>
+                              <div className="smm-card-top">
+                                <div className="smm-card-t">
+                                  {c.s.id === best.cheapest ? <span className="smm-badge cheap">Дешевле всех</span>
+                                    : c.s.id === best.optimal ? <span className="smm-badge best">Оптимально</span> : null}
+                                  <b>{c.title}</b>
+                                </div>
+                                <span className="smm-price"><b>{money(c.s.per1000)}</b><span>за 1000</span></span>
+                              </div>
+                              <div className="smm-tags">
+                                {c.region && <span className="smm-tag">{c.region}</span>}
+                                {c.tags.map((t) => <span key={t} className={`smm-tag${t.startsWith("Гарант") || t === "Есть докрутка" ? " ok" : ""}`}>{t}</span>)}
+                                <span className="smm-tag mute">{fmtQty(c.s.min)}–{fmtQty(c.s.max)} шт.</span>
+                              </div>
+                              <span className="smm-card-sub">{c.sub}</span>
+                            </button>
+                          ))}
+                          {shown.length > 120 && <p className="small muted smm-more">Показаны первые 120 — уточните фильтры или поиск.</p>}
+                        </div>
+                      )}
+                  </section>
+                )}
+              </>
+            )}
         </>
       )}
-      {open && <OrderSheet s={open} nav={nav} onClose={() => setOpen(null)} />}
+      {open && <OrderSheet c={open} nav={nav} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function OrderSheet({ s, nav, onClose }: { s: SmmService; nav: Nav; onClose: () => void }) {
+const PLAT_GLYPH: Record<SmmPlatform, string> = { telegram: "✈", instagram: "◎", tiktok: "♪", youtube: "▶" };
+const plural = (n: number, one: string, few: string, many: string) => {
+  const m10 = n % 10, m100 = n % 100;
+  return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
+};
+
+function OrderSheet({ c, nav, onClose }: { c: SmmCard; nav: Nav; onClose: () => void }) {
+  const s = c.s;
   const [link, setLink] = useState("");
   const [qtyText, setQtyText] = useState(String(Math.max(s.min, Math.min(1000, s.max))));
   const [busy, setBusy] = useState(false);
@@ -86,7 +185,7 @@ function OrderSheet({ s, nav, onClose }: { s: SmmService; nav: Nav; onClose: () 
   const price = qtyOk ? smmPrice(s, qty) : null;
   const balance = nav.me?.balance ?? 0;
   const enough = price != null && balance >= price;
-  const presets = [s.min, 1000, 5000, 10000].filter((v, i, a) => v >= s.min && v <= s.max && a.indexOf(v) === i).slice(0, 4);
+  const presets = [s.min, 100, 500, 1000, 5000, 10000, 50000].filter((v, i, a) => v >= s.min && v <= s.max && a.indexOf(v) === i).slice(0, 5);
 
   const pay = async () => {
     if (!qtyOk || price == null) return;
@@ -113,12 +212,17 @@ function OrderSheet({ s, nav, onClose }: { s: SmmService; nav: Nav; onClose: () 
       footer={<button className="btn wide" disabled={busy || !qtyOk || !enough || link.trim().length < 3} onClick={pay}>
         {busy ? "Оплачиваем…" : price != null ? `Оплатить ${money(price)}` : "Укажите количество"}
       </button>}>
-      <p className="confirm-title">{s.name}</p>
-      <p className="small muted">{s.category} · {money(s.per1000)} за 1000</p>
+      <p className="confirm-title">{SMM_KIND[c.kind].icon} {c.title}</p>
+      <div className="smm-tags">
+        {c.region && <span className="smm-tag">{c.region}</span>}
+        {c.tags.map((t) => <span key={t} className={`smm-tag${t.startsWith("Гарант") || t === "Есть докрутка" ? " ok" : ""}`}>{t}</span>)}
+        <span className="smm-tag mute">{money(s.per1000)} за 1000</span>
+      </div>
+      <p className="small muted smm-card-sub">{c.sub}</p>
       {s.description && <p className="small muted smm-desc">{s.description}</p>}
       <label className="field">
-        <span>Ссылка</span>
-        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder={SMM_HINT[s.platform]} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        <span>Ссылка · {smmLinkHint(c.kind, s.platform).split(" — ")[1] ?? "канал или профиль"}</span>
+        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder={smmLinkHint(c.kind, s.platform)} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
       </label>
       <label className="field">
         <span>Количество · от {fmtQty(s.min)} до {fmtQty(s.max)}</span>
