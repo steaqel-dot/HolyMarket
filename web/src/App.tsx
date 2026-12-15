@@ -21,6 +21,8 @@ import type { SmmPlatform } from "./smm";
 import { Profile, BalanceHistory } from "./screens/Profile";
 import { AnimatedMoney, Avatar, ICONS } from "./ui/parts";
 import type { RentCategory } from "./rent";
+import { StarsScreen } from "./screens/Stars";
+import type { FragKind } from "./stars";
 
 // TON Connect is heavy: load it only when the top-up screen opens.
 const TopUp = lazy(() => import("./screens/TopUp"));
@@ -40,7 +42,8 @@ export type Route =
   | { name: "topup" }
   | { name: "rent"; cat: RentCategory }
   | { name: "rental"; id: string }
-  | { name: "smm"; platform?: SmmPlatform };
+  | { name: "smm"; platform?: SmmPlatform }
+  | { name: "stars"; kind: FragKind };
 
 export interface Nav {
   push(r: Route): void;
@@ -137,7 +140,7 @@ export function App() {
 
       <main>
         {stack.map((r, i) => (
-          <section key={`${i}:${r.name}:${"id" in r ? r.id : "cat" in r ? r.cat : ""}:${"q" in r ? r.q ?? "" : ""}:${"view" in r ? r.view ?? "" : ""}`} hidden={i !== stack.length - 1}>
+          <section key={`${i}:${r.name}:${"id" in r ? r.id : "cat" in r ? r.cat : "kind" in r ? r.kind : ""}:${"q" in r ? r.q ?? "" : ""}:${"view" in r ? r.view ?? "" : ""}`} hidden={i !== stack.length - 1}>
             <Screen r={r} nav={nav} active={i === stack.length - 1} />
           </section>
         ))}
@@ -174,6 +177,7 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "rent": return <RentCatalog nav={nav} active={active} initial={r.cat} />;
     case "rental": return <RentalScreen id={r.id} nav={nav} active={active} />;
     case "smm": return <SmmScreen nav={nav} initial={r.platform} />;
+    case "stars": return <StarsScreen nav={nav} active={active} initial={r.kind} />;
     case "topup": return <Suspense fallback={<Rows n={3} />}><TopUp nav={nav} active={active} /></Suspense>;
   }
 }

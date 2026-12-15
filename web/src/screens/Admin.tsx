@@ -7,12 +7,13 @@ import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { confirmDialog, openLink } from "../tg";
 import { SmsAdmin } from "./AdminSms";
 import { RentAdmin } from "./AdminRent";
+import { FragmentAdmin } from "./AdminFragment";
 import { SmmAdmin } from "./AdminSmm";
 import { MediaAdmin } from "./AdminMedia";
 
-type Tab = "overview" | "media" | "lzt" | "sms" | "rent" | "smm" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "media" | "lzt" | "sms" | "rent" | "smm" | "fragment" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "media", label: "Картинки" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "smm", label: "SMM-поставщик" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "media", label: "Картинки" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "smm", label: "SMM-поставщик" }, { id: "fragment", label: "Stars и Premium" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -33,6 +34,7 @@ export function Admin({ nav }: { nav: Nav }) {
       {tab === "sms" && <SmsAdmin />}
       {tab === "rent" && <RentAdmin nav={nav} />}
       {tab === "smm" && <SmmAdmin />}
+      {tab === "fragment" && <FragmentAdmin />}
       {tab === "orders" && <OrdersAdmin />}
       {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}

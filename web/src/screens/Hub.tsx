@@ -1,4 +1,4 @@
-// «Общее»: the shop's sections as big cards — accounts, gift rental, SMM.
+// «Общее»: the shop's sections as big cards — accounts, gift rental, SMM, Stars/Premium.
 import { useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { catThumb } from "../categoryBg";
@@ -7,6 +7,8 @@ import { api } from "../api";
 import { rentMeta, type RentItem, type RentMeta } from "../rent";
 import { SMM_COLOR, SMM_GLYPH, SMM_PLATFORMS, SMM_TITLE, smmMeta, type SmmPlatform } from "../smm";
 import { haptic } from "../tg";
+import { fragMeta, type FragMeta } from "../stars";
+import { PremiumIcon, StarIcon } from "./Stars";
 
 export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
   const [rent, setRent] = useState<RentMeta | null>(null);
@@ -21,6 +23,10 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
       if (live.length >= 6) setSmmPlats(live);
     }).catch(() => {});
   }, [active, nav.me?.isAdmin]);
+
+  const [frag, setFrag] = useState<FragMeta | null>(null);
+  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
+  const fragKind = frag?.stars.enabled ? "stars" : "premium";
 
   const [gifts, setGifts] = useState<string[]>([]);
   const giftsOn = !!rent?.available && rent.categories.some((c) => c.slug === "gifts" && c.enabled);
@@ -87,6 +93,19 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
           </div>
           <span className="hub-go" aria-hidden="true">›</span>
         </button>
+
+        {frag?.available && (
+          <button className="hub-card stars" onClick={go(() => nav.push({ name: "stars", kind: fragKind }))}>
+            <div className="hub-art hub-stars" aria-hidden="true">
+              <i className="s1"><StarIcon /></i><i className="s2"><StarIcon /></i><i className="s3"><PremiumIcon /></i>
+            </div>
+            <div className="hub-txt">
+              <b>{frag.stars.enabled && frag.premium.enabled ? "Stars и Premium" : frag.stars.enabled ? "Telegram Stars" : "Telegram Premium"}</b>
+              <span>Себе или в подарок по @username</span>
+            </div>
+            <span className="hub-go" aria-hidden="true">›</span>
+          </button>
+        )}
 
         <button className={`hub-card smm has-lanes${media("hub.smm") ? " has-img" : ""}`} disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
           <div className="hub-art" aria-hidden="true">

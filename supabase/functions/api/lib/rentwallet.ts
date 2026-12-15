@@ -16,12 +16,12 @@
 // Seqno is serialised through a DB lease (hm_rent_wallet_acquire), so two
 // function instances never sign with the same seqno.
 
-import { deriveEd25519Path, keyPairFromSeed, mnemonicToPrivateKey, mnemonicValidate, type KeyPair } from "npm:@ton/crypto@3.3.0";
+import { deriveEd25519Path, keyPairFromSeed, mnemonicToPrivateKey, mnemonicValidate, sha256, sign, type KeyPair } from "npm:@ton/crypto@3.3.0";
 import { Buffer } from "node:buffer";
 import { mnemonicToSeedSync, validateMnemonic } from "npm:@scure/bip39@1.5.4";
 import { wordlist } from "npm:@scure/bip39@1.5.4/wordlists/english";
 import {
-  Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage,
+  Address, beginCell, Cell, external, internal, loadStateInit, SendMode, storeMessage, storeStateInit,
   WalletContractV3R2, WalletContractV4, WalletContractV5R1,
 } from "npm:@ton/ton@15.2.1";
 import { db, rpc } from "./db.ts";
@@ -200,22 +200,63 @@ export async function broadcast(boc: string): Promise<void> {
  * `beforeSend(seqno, hash)` runs after signing and before broadcast: the order
  * records the seqno, so a crash after it can still be resolved from the chain.
  */
-export async function sendTx(holder: string, tx: TonTx, beforeSend: (seqno: number, hash: string) => Promise<void>): Promise<{ seqno: number; hash: string }> {
+export async function sendTx(holder: string, tx: TonTx, beforeSend: (seqno: number, hash: string) => Promise<void>): Promise<{ seqno: number; hash: string; boc: string }> {
   const got = await rpc<boolean>("hm_rent_wallet_acquire", { p_holder: holder, p_seconds: 60 });
-  if (!got) throw new WalletError("wallet_busy", "Кошелёк аренды занят другой операцией");
+  if (!got) throw new WalletError("wallet_busy", "Кошелёк магазина занят другой операцией");
   try {
     const seqno = await currentSeqno();
     const { data: lock } = await db().from("rent_wallet_lock").select("pending_seqno, pending_until").eq("id", 1).single();
     if (lock?.pending_seqno != null && seqno <= Number(lock.pending_seqno) && lock.pending_until && new Date(lock.pending_until).getTime() > Date.now()) {
       throw new WalletError("wallet_busy", "Предыдущая транзакция кошелька ещё не подтверждена");
     }
-    if (tx.validUntil * 1000 < Date.now() + 15_000) throw new WalletError("tx_expired", "Транзакция Marketapp устарела");
+    if (tx.validUntil * 1000 < Date.now() + 15_000) throw new WalletError("tx_expired", "Транзакция устарела");
     const signed = await signTx(tx, seqno);
     await beforeSend(seqno, signed.hash);
     await db().from("rent_wallet_lock").update({ pending_seqno: seqno, pending_until: new Date(tx.validUntil * 1000).toISOString() }).eq("id", 1);
     await broadcast(signed.boc);
-    return { seqno, hash: signed.hash };
+    return { seqno, hash: signed.hash, boc: signed.boc };
   } finally {
     await rpc("hm_rent_wallet_release", { p_holder: holder }).catch(() => {});
   }
+}
+
+// ----------------------------------------------- TON Connect identity
+// Fragment (fragment.com) links the shop wallet to its session the way a
+// browser wallet does: the wallet's account (address, public key, state init)
+// and a ton_proof signature. Only signatures leave the server, never the key.
+
+/** TON Connect "account" of the shop wallet. */
+export async function walletAccount(): Promise<{ address: string; publicKey: string; chain: string; walletStateInit: string }> {
+  const w = await loadWallet();
+  const init = beginCell().store(storeStateInit(w.contract.init)).endCell();
+  return {
+    address: w.raw,
+    publicKey: Buffer.from(w.key.publicKey).toString("hex"),
+    chain: "-239",
+    walletStateInit: init.toBoc().toString("base64"),
+  };
+}
+
+/** TON Connect ton_proof (ton-proof-item-v2) signed by the shop wallet. */
+export async function tonProofSign(payload: string, timestamp: number, domain: string) {
+  const w = await loadWallet();
+  const addr = w.contract.address;
+  const d = Buffer.from(domain, "utf8");
+  const wc = Buffer.alloc(4); wc.writeInt32BE(addr.workChain);
+  const dl = Buffer.alloc(4); dl.writeUInt32LE(d.length);
+  const ts = Buffer.alloc(8); ts.writeBigUInt64LE(BigInt(timestamp));
+  const msg = Buffer.concat([Buffer.from("ton-proof-item-v2/"), wc, addr.hash, dl, d, ts, Buffer.from(payload, "utf8")]);
+  const digest = await sha256(Buffer.concat([Buffer.from([0xff, 0xff]), Buffer.from("ton-connect"), await sha256(msg)]));
+  const signature = sign(digest, w.key.secretKey);
+  return {
+    timestamp,
+    domain: { lengthBytes: d.length, value: domain },
+    payload,
+    signature: Buffer.from(signature).toString("base64"),
+  };
+}
+
+/** Raw address of the shop wallet. */
+export async function walletRaw(): Promise<string> {
+  return (await loadWallet()).raw;
 }

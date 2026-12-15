@@ -8,6 +8,8 @@ import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
 import { smmMeta } from "../smm";
+import { fragMeta, type FragMeta } from "../stars";
+import { PremiumIcon, StarIcon } from "./Stars";
 import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
 
@@ -84,6 +86,9 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
   const [smmOn, setSmmOn] = useState(false);
   useEffect(() => { if (active) smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {}); }, [active, nav.me?.isAdmin]);
+
+  const [frag, setFrag] = useState<FragMeta | null>(null);
+  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
 
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
@@ -164,6 +169,20 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
               <span className="open-pill">ОТКРЫТЬ</span>
             </button>
           ))}
+          {frag?.available && frag.stars.enabled && (
+            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
+              <span className="glist-ic stars" aria-hidden="true"><StarIcon /></span>
+              <span className="glist-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
+              <span className="open-pill">ОТКРЫТЬ</span>
+            </button>
+          )}
+          {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
+            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
+              <span className="glist-ic premium" aria-hidden="true"><PremiumIcon /></span>
+              <span className="glist-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
+              <span className="open-pill">ОТКРЫТЬ</span>
+            </button>
+          )}
           {smmOn && (
             <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
               <span className="glist-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
