@@ -13,6 +13,8 @@ import { Admin } from "./screens/Admin";
 import { RentCatalog } from "./screens/Rent";
 import { RentalScreen } from "./screens/Rental";
 import { SearchScreen } from "./screens/Search";
+import { SmmScreen } from "./screens/Smm";
+import type { SmmPlatform } from "./smm";
 import { Profile, BalanceHistory } from "./screens/Profile";
 import { AnimatedMoney, Avatar, ICONS } from "./ui/parts";
 import type { RentCategory } from "./rent";
@@ -28,12 +30,13 @@ export type Route =
   | { name: "profile" }
   | { name: "history" }
   | { name: "item"; id: number }
-  | { name: "orders"; view?: "orders" | "rent" }
+  | { name: "orders"; view?: "orders" | "rent" | "smm" }
   | { name: "order"; id: string }
   | { name: "admin" }
   | { name: "topup" }
   | { name: "rent"; cat: RentCategory }
-  | { name: "rental"; id: string };
+  | { name: "rental"; id: string }
+  | { name: "smm"; platform?: SmmPlatform };
 
 export interface Nav {
   push(r: Route): void;
@@ -160,6 +163,7 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "admin": return nav.me?.isAdmin ? <Admin nav={nav} /> : null;
     case "rent": return <RentCatalog nav={nav} active={active} initial={r.cat} />;
     case "rental": return <RentalScreen id={r.id} nav={nav} active={active} />;
+    case "smm": return <SmmScreen nav={nav} initial={r.platform} />;
     case "topup": return <Suspense fallback={<Rows n={3} />}><TopUp nav={nav} active={active} /></Suspense>;
   }
 }

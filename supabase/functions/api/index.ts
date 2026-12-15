@@ -7,6 +7,7 @@ import * as admin from "./lib/admin.ts";
 import * as deposits from "./lib/deposits.ts";
 import * as sms from "./lib/sms.ts";
 import * as rent from "./lib/rent.ts";
+import * as smm from "./lib/smm.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -48,7 +49,9 @@ export async function handle(req: Request): Promise<Response> {
       try { smsOrders = await sms.reconcileSms(10); } catch (e) { console.error("sms reconcile", e); smsOrders = { error: String(e) }; }
       let rentOut: unknown = null;
       try { rentOut = await rent.reconcileRent(10); } catch (e) { console.error("rent reconcile", e); rentOut = { error: String(e) }; }
-      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut });
+      let smmOut: unknown = null;
+      try { smmOut = await smm.reconcileSmm(100); } catch (e) { console.error("smm reconcile", e); smmOut = { error: String(e) }; }
+      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut, smm: smmOut });
     }
 
     // ---- SMS4You webhooks: authenticated by the HMAC signature of the body
@@ -124,9 +127,29 @@ export async function handle(req: Request): Promise<Response> {
     if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tg/status$`))) && m === "GET") return json(req, await rent.tgStatus(match[1], user));
     if ((match = path.match(new RegExp(`^/rent/rentals/${UUID}/tg/display$`))) && m === "POST") return json(req, await rent.tgDisplay(match[1], user));
 
+    // ---- «Накрутка» (AutoSMO)
+    if (path === "/smm/meta" && m === "GET") return json(req, await smm.meta(user));
+    if (path === "/smm/services" && m === "GET") return json(req, await smm.services(url, user));
+    if (path === "/smm/quote" && m === "POST") return json(req, await smm.quote(req, user));
+    if (path === "/smm/orders" && m === "POST") return json(req, await smm.createOrder(req, user));
+    if (path === "/smm/orders" && m === "GET") return json(req, await smm.listOrders(url, user));
+    if ((match = path.match(new RegExp(`^/smm/orders/${UUID}$`))) && m === "GET") return json(req, await smm.getOrder(match[1], user));
+
     // ---- admin
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
+      // AutoSMO (SMM supplier)
+      if (path === "/admin/smm/overview" && m === "GET") return json(req, await smm.adminOverview());
+      if (path === "/admin/smm/sync" && m === "POST") return json(req, await smm.adminSync());
+      if (path === "/admin/smm/settings" && m === "PUT") return json(req, await smm.adminPutSettings(req, user));
+      if (path === "/admin/smm/services" && m === "GET") return json(req, await smm.adminServices(url));
+      if ((match = path.match(/^\/admin\/smm\/services\/(\d{1,9})$/)) && m === "PUT") return json(req, await smm.adminUpdateService(Number(match[1]), req, user));
+      if (path === "/admin/smm/orders" && m === "GET") return json(req, await smm.adminOrders(url));
+      if ((match = path.match(new RegExp(`^/admin/smm/orders/${UUID}$`))) && m === "GET") return json(req, await smm.adminOrderDetail(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/smm/orders/${UUID}/(check|link|refund|cancel|refill|refill-status)$`))) && m === "POST") {
+        return json(req, await smm.adminOrderAction(match[1], match[2], req, user));
+      }
+      if (path === "/admin/smm/errors" && m === "GET") return json(req, await smm.adminErrors(url));
       // SMS4You (stage 1: admin test orders only, no sales to buyers)
       if (path === "/admin/sms/overview" && m === "GET") return json(req, await sms.overview());
       if (path === "/admin/sms/diagnose" && m === "POST") return json(req, await sms.diagnose());

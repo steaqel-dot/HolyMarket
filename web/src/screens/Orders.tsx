@@ -5,13 +5,16 @@ import { dateTime } from "../format";
 import { money } from "../money";
 import { Mark, Notice, Rows } from "../ui/kit";
 import { daysLabel, endDate, ORDER_CLASS, RENT_MARK, rentMeta, type Rental, type RentOrder } from "../rent";
+import { SmmOrders } from "./Smm";
+import { smmMeta } from "../smm";
 
-export function Orders({ nav, active, initialView }: { nav: Nav; active: boolean; initialView?: "orders" | "rent" }) {
+export function Orders({ nav, active, initialView }: { nav: Nav; active: boolean; initialView?: "orders" | "rent" | "smm" }) {
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [view, setView] = useState<"orders" | "rent">(initialView ?? "orders");
+  const [view, setView] = useState<"orders" | "rent" | "smm">(initialView ?? "orders");
+  const [smmOn, setSmmOn] = useState(initialView === "smm");
   const [rentOn, setRentOn] = useState(false);
   const [rent, setRent] = useState<{ rentals: Rental[]; orders: RentOrder[] } | null>(null);
 
@@ -27,6 +30,7 @@ export function Orders({ nav, active, initialView }: { nav: Nav; active: boolean
   useEffect(() => { if (active) { load(1); nav.refreshMe(); } }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     rentMeta().then((m) => setRentOn(m.categories.some((c) => c.enabled))).catch(() => {});
+    smmMeta().then((m) => { if (m.enabled) setSmmOn(true); }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!active) return;
@@ -41,9 +45,10 @@ export function Orders({ nav, active, initialView }: { nav: Nav; active: boolean
       <div className="segment band" role="tablist">
         <button role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Заказы</button>
         {rentOn && <button role="tab" aria-selected={view === "rent"} className={view === "rent" ? "on" : ""} onClick={() => setView("rent")}>Аренда</button>}
+        {smmOn && <button role="tab" aria-selected={view === "smm"} className={view === "smm" ? "on" : ""} onClick={() => setView("smm")}>Накрутка</button>}
       </div>
 
-      {view === "rent" ? <RentList data={rent} nav={nav} /> : view === "orders" ? (
+      {view === "rent" ? <RentList data={rent} nav={nav} /> : view === "smm" ? <SmmOrders nav={nav} active={active} /> : view === "orders" ? (
         error && !orders ? <Notice title="Не удалось загрузить заказы" text={error.message} action="Повторить" onAction={() => load(1)} />
         : !orders ? <Rows n={4} />
         : orders.length === 0 ? <Notice title="Покупок пока нет" text="Выберите аккаунт в каталоге — после оплаты он появится здесь вместе с данными для входа." action="Перейти в магазин" onAction={() => nav.tab({ name: "home" })} />
