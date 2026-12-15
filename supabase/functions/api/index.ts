@@ -8,6 +8,7 @@ import * as deposits from "./lib/deposits.ts";
 import * as sms from "./lib/sms.ts";
 import * as rent from "./lib/rent.ts";
 import * as smm from "./lib/smm.ts";
+import * as media from "./lib/media.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -43,6 +44,8 @@ export async function handle(req: Request): Promise<Response> {
       const secret = Deno.env.get("CRON_SECRET") || (await rpc<string | null>("hm_cron_secret", {}) ?? "");
       if (!timingSafeEqual(req.headers.get("x-cron-secret") ?? "", secret)) throw new HttpError(401, "unauthorized", "Bad secret");
       const orders = await reconcileAll(20);
+      let warm: unknown = null;
+      try { warm = await accounts.warmCategories(4); } catch (e) { warm = { error: String(e) }; }
       let scan: unknown = null;
       try { scan = await deposits.scanDeposits(); } catch (e) { console.error("deposit scan", e); scan = { error: String(e) }; }
       let smsOrders: unknown = null;
@@ -51,7 +54,7 @@ export async function handle(req: Request): Promise<Response> {
       try { rentOut = await rent.reconcileRent(10); } catch (e) { console.error("rent reconcile", e); rentOut = { error: String(e) }; }
       let smmOut: unknown = null;
       try { smmOut = await smm.reconcileSmm(100); } catch (e) { console.error("smm reconcile", e); smmOut = { error: String(e) }; }
-      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut, smm: smmOut });
+      return json(req, { ...orders, warm, deposits: scan, sms: smsOrders, rent: rentOut, smm: smmOut });
     }
 
     // ---- SMS4You webhooks: authenticated by the HMAC signature of the body
@@ -64,6 +67,8 @@ export async function handle(req: Request): Promise<Response> {
 
     // ---- public metadata (no user data)
     if (path === "/accounts/meta" && m === "GET") return json(req, accounts.meta());
+    if (path === "/accounts/counts" && m === "GET") return json(req, await accounts.counts(), 200, { "Cache-Control": "public, max-age=60" });
+    if (path === "/media" && m === "GET") return json(req, await media.list(), 200, { "Cache-Control": "public, max-age=30" });
 
     const user = await authenticate(req);
 
@@ -138,6 +143,12 @@ export async function handle(req: Request): Promise<Response> {
     // ---- admin
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
+      // Pictures
+      if (path === "/admin/media" && m === "GET") return json(req, await media.adminList());
+      if ((match = path.match(/^\/admin\/media\/([a-z0-9][a-z0-9._-]{1,63})$/))) {
+        if (m === "PUT") return json(req, await media.adminPut(req, match[1], user));
+        if (m === "DELETE") return json(req, await media.adminDelete(match[1]));
+      }
       // AutoSMO (SMM supplier)
       if (path === "/admin/smm/overview" && m === "GET") return json(req, await smm.adminOverview());
       if (path === "/admin/smm/sync" && m === "POST") return json(req, await smm.adminSync());

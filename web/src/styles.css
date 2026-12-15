@@ -1295,3 +1295,42 @@ img.cat-img { position: absolute; left: 0; top: 0; width: 100%; height: 135%; ob
 .acc-pick .hub-card { min-height: 214px; }
 .hub-card.social.has-lanes { background: radial-gradient(120% 90% at 85% 0%, #0ea5e9 0%, transparent 55%), radial-gradient(90% 80% at 10% 100%, #7c3aed 0%, transparent 60%), linear-gradient(160deg, #0d1b2e, #0a0a1c); }
 .hub-card.social.has-lanes::after { background: linear-gradient(180deg, rgba(5, 10, 20, 0.15) 0%, transparent 35%, rgba(5, 10, 20, 0.92) 100%); }
+
+/* Owner-uploaded picture filling a section card */
+.hub-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hub-card.has-img::after { background: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.75) 100%); }
+
+/* Admin «Картинки» */
+.media-admin .media-tabs { margin: 0 0 10px; }
+.media-admin .media-tabs .muted { font-weight: 500; margin-left: 4px; }
+.media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.media-slot { display: grid; gap: 8px; padding: 10px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+.media-prev { position: relative; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: var(--surface-3); border: 1.5px dashed var(--line); display: grid; place-items: center; }
+.media-slot.has .media-prev { border-style: solid; }
+.media-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-empty { display: grid; justify-items: center; gap: 2px; font-size: 28px; color: var(--muted); line-height: 1; }
+.media-empty i { font-style: normal; font-size: 11px; font-weight: 600; }
+.media-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 13px; font-weight: 600; }
+.media-info { display: grid; gap: 2px; min-width: 0; }
+.media-info b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.media-act .btn.small { min-height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* Speed: off-screen cards stop animating; lane tiles are flat (no shadows). */
+.mo-off, .mo-off * { animation-play-state: paused !important; }
+.hub-gift, .hub-soc { box-shadow: none; }
+.hub-go, .ac-go { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.cs-layer.back { filter: none; }
+.ac-atmo img { filter: saturate(1.1); }
+
+/* «Аккаунты» без своей картинки: градиент и плавающие значки. */
+.hub-card.acc:not(.has-img) { background: radial-gradient(120% 90% at 85% 10%, #3b82f6 0%, transparent 55%), radial-gradient(90% 80% at 10% 100%, #7c3aed 0%, transparent 60%), #0b1220; }
+.hub-glyphs { position: absolute; inset: 0; }
+.hub-glyphs i { position: absolute; font-style: normal; font-size: 40px; opacity: 0.9; animation: hubFloat 6s ease-in-out infinite; }
+.hub-glyphs .g0 { right: 22px; top: 18px; font-size: 54px; }
+.hub-glyphs .g1 { right: 96px; top: 30px; animation-delay: -1.5s; }
+.hub-glyphs .g2 { right: 40px; top: 86px; font-size: 34px; animation-delay: -3s; }
+.hub-glyphs .g3 { right: 150px; top: 12px; font-size: 30px; opacity: 0.6; animation-delay: -4.2s; }
+.hub-glyphs .g4 { right: 128px; top: 84px; font-size: 26px; opacity: 0.5; animation-delay: -2.2s; }
+@keyframes hubFloat { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .hub-glyphs i { animation: none; } }

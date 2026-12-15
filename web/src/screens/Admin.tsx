@@ -8,10 +8,11 @@ import { confirmDialog, openLink } from "../tg";
 import { SmsAdmin } from "./AdminSms";
 import { RentAdmin } from "./AdminRent";
 import { SmmAdmin } from "./AdminSmm";
+import { MediaAdmin } from "./AdminMedia";
 
-type Tab = "overview" | "lzt" | "sms" | "rent" | "smm" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "media" | "lzt" | "sms" | "rent" | "smm" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "smm", label: "SMM-поставщик" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "media", label: "Картинки" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "smm", label: "SMM-поставщик" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -20,7 +21,6 @@ const STATUSES: Record<string, string> = {
 
 export function Admin({ nav }: { nav: Nav }) {
   const [tab, setTab] = useState<Tab>("overview");
-  void nav;
   return (
     <div className="admin">
       <div className="hero band"><h1>Управление</h1></div>
@@ -28,6 +28,7 @@ export function Admin({ nav }: { nav: Nav }) {
         {TABS.map((t) => <button key={t.id} className={t.id === tab ? "chip on" : "chip"} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
       {tab === "overview" && <Overview />}
+      {tab === "media" && <MediaAdmin nav={nav} />}
       {tab === "lzt" && <LztBalance />}
       {tab === "sms" && <SmsAdmin />}
       {tab === "rent" && <RentAdmin nav={nav} />}

@@ -1,4 +1,6 @@
 import { Hub } from "./screens/Hub";
+import { startMotionGate } from "./motion";
+import { refreshMedia, useMediaVersion } from "./media";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, type Me, type Meta } from "./api";
 import { startRates, useMoney } from "./money";
@@ -51,17 +53,22 @@ export interface Nav {
 
 export function App() {
   const [stack, setStack] = useState<Route[]>([{ name: "home" }]);
-  const [me, setMe] = useState<Me | null>(null);
+  // The profile from the last launch shows at once; the server refreshes it.
+  const [me, setMeState] = useState<Me | null>(() => { try { return JSON.parse(localStorage.getItem("hm.me") ?? "null"); } catch { return null; } });
+  const setMe = useCallback((m: Me) => { setMeState(m); try { localStorage.setItem("hm.me", JSON.stringify(m)); } catch { /* private mode */ } }, []);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [fatal, setFatal] = useState<ApiError | null>(null);
 
   const refreshMe = useCallback(async () => {
     try { setMe((await api<{ user: Me }>("/me")).user); } catch (e) { if (e instanceof ApiError) setFatal(e); }
-  }, []);
+  }, [setMe]);
 
   // Re-render the whole app when the buyer switches $ / Gram or the rate updates.
   useMoney();
   useEffect(() => startRates(), []);
+  // …and when the owner's pictures arrive or change.
+  useMediaVersion();
+  useEffect(() => { refreshMedia(); startMotionGate(); }, []);
 
   useEffect(() => {
     refreshMe();
