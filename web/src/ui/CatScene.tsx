@@ -336,6 +336,18 @@ const SCENES: Record<string, Scene> = {
     mid: range(8).map((i) => <Bubble key={i} out={i % 2 === 1} w={pick([100, 124, 88], i)} />),
     front: [<Chip key="a"><Icon d={D.star} bg="#ec4899" size={22} />Nitro</Chip>, <Chip key="b"><Icon d={D.voice} bg="#22c55e" size={22} />Голосовой</Chip>, <Chip key="c"><Icon d={D.medal} bg="#6366f1" size={22} />Значки</Chip>],
   },
+  tiktok: {
+    bg: "radial-gradient(110% 80% at 85% 0%, #22d3ee 0%, transparent 55%), radial-gradient(110% 90% at 10% 100%, #f43f5e 0%, transparent 55%), #0b0b12", glow: "#67e8f9", motion: "tilt",
+    back: range(8).map((i) => <Icon key={i} d={pick([D.star, D.bolt], i)} bg="rgba(255,255,255,.12)" size={30} />),
+    mid: range(8).map((i) => <Chip key={i} tone={pick(["rgba(34,211,238,.28)", "rgba(244,63,94,.3)"], i)}>{pick(["+12K подписчиков", "♥ 240K", "Видео 85", "Эфиры", "Монеты 1 200", "Галочка"], i)}</Chip>),
+    front: [<Chip key="a"><Icon d={D.check} bg="#22d3ee" size={22} />Подтверждён</Chip>, <Chip key="b"><Icon d={D.star} bg="#f43f5e" size={22} />Подписчики</Chip>],
+  },
+  instagram: {
+    bg: "radial-gradient(110% 90% at 90% 0%, #f59e0b 0%, transparent 50%), radial-gradient(120% 100% at 0% 100%, #7c3aed 0%, transparent 60%), linear-gradient(160deg, #be185d, #3b0764)", glow: "#f9a8d4", motion: "drift",
+    back: range(8).map((i) => <Icon key={i} d={pick([D.star, D.gem], i)} bg="rgba(255,255,255,.14)" size={30} />),
+    mid: range(8).map((i) => <Chip key={i} tone="rgba(255,255,255,.16)">{pick(["Подписчики 25K", "Публикации 340", "Старый аккаунт", "Родная почта"], i)}</Chip>),
+    front: [<Chip key="a"><Icon d={D.check} bg="#db2777" size={22} />С номером</Chip>, <Chip key="b"><Icon d={D.shield} bg="#7c3aed" size={22} />2FA</Chip>],
+  },
 };
 
 function fallback(slug: string): Scene {

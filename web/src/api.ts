@@ -41,7 +41,7 @@ export type Filter =
   | { id: string; label: string; type: "toggle"; param: string; value: string }
   | { id: string; label: string; type: "games" };
 
-export interface Category { slug: string; title: string; mark: string; hasGames: boolean; filters: Filter[] }
+export interface Category { slug: string; title: string; mark: string; hasGames: boolean; filters: Filter[]; group?: "games" | "social" }
 export interface Meta { categories: Category[]; sorts: { id: string; label: string }[] }
 export interface Spec { label: string; value: string }
 

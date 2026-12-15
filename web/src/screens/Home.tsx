@@ -153,7 +153,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
           {first && (
             <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
               <span className="glist-ic accounts"><Icon d={ICONS.game} /></span>
-              <span className="glist-t"><b>Игровые аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
+              <span className="glist-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
               <span className="open-pill">ОТКРЫТЬ</span>
             </button>
           )}

@@ -23,24 +23,45 @@ const TAGLINE: Record<string, string> = {
   "escape-from-tarkov": "Издания, уровни, рубли",
   socialclub: "GTA V и RDR 2",
   warface: "Донат-оружие и ранги",
-  discord: "Аккаунты и серверы",
+  discord: "Nitro, бусты, старые аккаунты",
+  tiktok: "Подписчики, монеты, эфиры",
+  instagram: "Подписчики, старые аккаунты",
 };
 
-/** "Аккаунты": every platform as a living card that opens its catalog. */
-export function Accounts({ nav }: { nav: Nav }) {
-  // Steam first (full width), then the rest two per row.
+type Group = "games" | "social";
+let lastGroup: Group = "games";
+
+/** "Аккаунты": game and social accounts, every platform as a living card that opens its catalog. */
+export function Accounts({ nav, group: initial }: { nav: Nav; group?: Group }) {
+  const [group, setGroupState] = useState<Group>(initial ?? lastGroup);
+  const setGroup = (g: Group) => { haptic("select"); lastGroup = g; setGroupState(g); };
   const all = nav.meta?.categories ?? [];
-  const cats = [...all.filter((c) => c.slug === "steam"), ...all.filter((c) => c.slug !== "steam")];
+  const inGroup = all.filter((c) => (c.group ?? "games") === group);
+  // Steam (games) or Telegram (social) first and full width, then the rest two per row.
+  const lead = group === "games" ? "steam" : "telegram";
+  const cats = [...inGroup.filter((c) => c.slug === lead), ...inGroup.filter((c) => c.slug !== lead)];
+  const nGames = all.filter((c) => (c.group ?? "games") === "games").length;
+  const nSocial = all.length - nGames;
   return (
     <div className="accounts">
       <section className="band hero">
         <h1>Аккаунты</h1>
-        <p className="muted">Проверенные аккаунты {cats.length ? `${cats.length} платформ` : "популярных платформ"} с гарантией. Данные для входа — сразу после оплаты.</p>
+        <p className="muted">Проверенные аккаунты с гарантией. Данные для входа — сразу после оплаты.</p>
       </section>
-      <div className="acc-grid v3 band">
+      <div className="band">
+        <div className="acc-seg" role="tablist">
+          <button role="tab" aria-selected={group === "games"} className={group === "games" ? "on" : ""} onClick={() => setGroup("games")}>
+            Игровые аккаунты{nGames ? <i>{nGames}</i> : null}
+          </button>
+          <button role="tab" aria-selected={group === "social"} className={group === "social" ? "on" : ""} onClick={() => setGroup("social")}>
+            Соцсети{nSocial ? <i>{nSocial}</i> : null}
+          </button>
+        </div>
+      </div>
+      <div className="acc-grid v3 band" key={group}>
         {cats.length === 0
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="acc-card sk" />)
-          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === "steam"} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
+          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === lead} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
       </div>
     </div>
   );
@@ -67,6 +88,10 @@ const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
   "wot-blitz": { obj: "shield", c1: "#d97706", c2: "#fcd34d" },
   "escape-from-tarkov": { obj: "crate", c1: "#78716c", c2: "#d6d3d1" },
   warface: { obj: "crate", c1: "#ea580c", c2: "#fdba74" },
+  // No 3D object for these: the drawn scene is used.
+  discord: { obj: "-", c1: "#6366f1", c2: "#a5b4fc" },
+  tiktok: { obj: "-", c1: "#0891b2", c2: "#f472b6" },
+  instagram: { obj: "-", c1: "#db2777", c2: "#f9a8d4" },
 };
 function lookOf(slug: string) {
   if (LOOK[slug]) return LOOK[slug];
@@ -106,7 +131,7 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
   const [run, setRun] = useState(false);
   const [seen, setSeen] = useState(false);
   const [count, setCount] = useState<number | null>(null);
-  const [objOk, setObjOk] = useState(true);
+  const [objOk, setObjOk] = useState(LOOK[c.slug]?.obj !== "-");
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => {
     const el = ref.current;

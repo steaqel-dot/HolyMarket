@@ -26,6 +26,7 @@ export interface CategorySpec {
   fields: FieldSpec[];   // characteristics shown on the item card
   summary: string[];     // up to 3 field keys shown in the list row
   imageTypes?: string[]; // GET /{item_id}/image?type=… is supported
+  group?: "games" | "social"; // section in «Аккаунты»; games by default
 }
 
 const lastActivity = (p: string): FieldSpec => ({ key: `${p}_last_activity`, label: "Последняя активность", kind: "date" });
@@ -64,7 +65,7 @@ export const CATEGORIES: CategorySpec[] = [
   {
     // GET /telegram, category_id 24. Filter params and item fields are taken
     // from the official Market OpenAPI schema (v1.1.85).
-    slug: "telegram", id: 24, title: "Telegram", mark: "TG", hasGames: false,
+    slug: "telegram", id: 24, title: "Telegram", mark: "TG", hasGames: false, group: "social",
     filters: [
       { id: "premium", label: "С Telegram Premium", type: "toggle", param: "premium", value: "yes" },
       { id: "nospam", label: "Без спам-блока", type: "toggle", param: "spam", value: "no" },
@@ -93,6 +94,69 @@ export const CATEGORIES: CategorySpec[] = [
       { key: "telegram_last_seen", label: "Последний онлайн", kind: "date" },
     ],
     summary: ["telegram_country", "telegram_contacts_count", "telegram_channels_count"],
+  },
+  {
+    // GET /discord. Search params from the Market API reference; item fields
+    // as LZT returns them for this category.
+    slug: "discord", id: 22, title: "Discord", mark: "DC", hasGames: false, group: "social",
+    filters: [
+      { id: "nitro", label: "С Discord Nitro", type: "toggle", param: "nitro", value: "yes" },
+      { id: "billing", label: "С привязанной оплатой", type: "toggle", param: "billing", value: "yes" },
+      { id: "tel", label: "С привязанным номером", type: "toggle", param: "tel", value: "yes" },
+      { id: "boosts", label: "Бустов доступно", type: "range", min: "boosts_min", max: "boosts_max" },
+      { id: "servers", label: "Серверов", type: "range", min: "min_servers", max: "max_servers" },
+    ],
+    fields: [
+      { key: "discord_nitro_type", label: "Discord Nitro", kind: "text" },
+      { key: "discord_available_boosts", label: "Бустов доступно", kind: "number" },
+      { key: "discord_server_count", label: "Серверов", kind: "number" },
+      { key: "discord_friend_count", label: "Друзей", kind: "number" },
+      { key: "discord_billing", label: "Привязанная оплата", kind: "bool" },
+      { key: "discord_verified", label: "Почта подтверждена", kind: "bool" },
+      { key: "discord_register_date", label: "Дата регистрации", kind: "date" },
+    ],
+    summary: ["discord_nitro_type", "discord_server_count", "discord_friend_count"],
+  },
+  {
+    // GET /tiktok.
+    slug: "tiktok", id: 20, title: "TikTok", mark: "TT", hasGames: false, group: "social",
+    filters: [
+      { id: "followers", label: "Подписчиков", type: "range", min: "followers_min", max: "followers_max" },
+      { id: "likes", label: "Лайков", type: "range", min: "like_min", max: "like_max" },
+      { id: "posts", label: "Видео", type: "range", min: "post_min", max: "post_max" },
+      { id: "coins", label: "Монет", type: "range", min: "coins_min", max: "coins_max" },
+      { id: "verified", label: "Подтверждённый", type: "toggle", param: "verified", value: "yes" },
+      { id: "tel", label: "С привязанным номером", type: "toggle", param: "tel", value: "yes" },
+    ],
+    fields: [
+      { key: "tiktok_followers", label: "Подписчиков", kind: "number" },
+      { key: "tiktok_likes", label: "Лайков", kind: "number" },
+      { key: "tiktok_videos", label: "Видео", kind: "number" },
+      { key: "tiktok_coins", label: "Монет", kind: "number" },
+      { key: "tiktok_verified", label: "Подтверждённый", kind: "bool" },
+      { key: "tiktok_has_live_permission", label: "Доступ к эфирам", kind: "bool" },
+      { key: "tiktok_has_mobile", label: "Привязан номер", kind: "bool" },
+      { key: "tiktok_has_email", label: "Привязана почта", kind: "bool" },
+      { key: "tiktok_create_time", label: "Дата регистрации", kind: "date" },
+    ],
+    summary: ["tiktok_followers", "tiktok_likes", "tiktok_videos"],
+  },
+  {
+    // GET /instagram.
+    slug: "instagram", id: 10, title: "Instagram", mark: "IG", hasGames: false, group: "social",
+    filters: [
+      { id: "followers", label: "Подписчиков", type: "range", min: "followers_min", max: "followers_max" },
+      { id: "posts", label: "Публикаций", type: "range", min: "post_min", max: "post_max" },
+      { id: "tel", label: "С привязанным номером", type: "toggle", param: "tel", value: "yes" },
+    ],
+    fields: [
+      { key: "instagram_follower_count", label: "Подписчиков", kind: "number" },
+      { key: "instagram_follow_count", label: "Подписок", kind: "number" },
+      { key: "instagram_post_count", label: "Публикаций", kind: "number" },
+      { key: "instagram_mobile", label: "Привязан номер", kind: "bool" },
+      { key: "instagram_register_date", label: "Дата регистрации", kind: "date" },
+    ],
+    summary: ["instagram_follower_count", "instagram_post_count", "instagram_follow_count"],
   },
   {
     slug: "fortnite", id: 9, title: "Fortnite", mark: "FN", hasGames: false,
@@ -371,5 +435,6 @@ export function publicCategory(c: CategorySpec) {
     mark: c.mark,
     hasGames: c.hasGames,
     filters: c.filters,
+    group: c.group ?? "games",
   };
 }

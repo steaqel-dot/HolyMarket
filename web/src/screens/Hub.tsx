@@ -23,7 +23,6 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
 
   const [gifts, setGifts] = useState<string[]>([]);
   const giftsOn = !!rent?.available && rent.categories.some((c) => c.slug === "gifts" && c.enabled);
-  const platforms = nav.meta?.categories?.length;
   const go = (fn: () => void) => () => { haptic("light"); fn(); };
   useEffect(() => {
     if (!active || gifts.length || !(giftsOn || nav.me?.isAdmin)) return;
@@ -57,8 +56,8 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
             {covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />)}
           </div>
           <div className="hub-txt">
-            <b>Игровые аккаунты</b>
-            <span>{platforms ? `${platforms} платформ` : "Steam, Fortnite, Valorant и другие"} · с гарантией</span>
+            <b>Аккаунты</b>
+            <span>Игровые и соцсети · с гарантией</span>
           </div>
           <span className="hub-go" aria-hidden="true">›</span>
         </button>
