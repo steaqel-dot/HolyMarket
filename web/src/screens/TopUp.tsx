@@ -8,6 +8,7 @@ import { dateTime } from "../format";
 import { money, useMoney } from "../money";
 import { haptic, openLink } from "../tg";
 import { Copy, Notice, Rows, toast } from "../ui/kit";
+import { AnimatedMoney } from "../ui/parts";
 
 const MANIFEST = new URL("tonconnect-manifest.json", new URL(import.meta.env.BASE_URL, location.href)).href;
 const RETURN_URL = import.meta.env.VITE_TWA_RETURN_URL as `${string}://${string}` | undefined;
@@ -56,7 +57,7 @@ function TopUpInner({ nav, active }: { nav: Nav; active: boolean }) {
     <div>
       <div className="hero band">
         <h1>Пополнение</h1>
-        <p className="balance-big">{money(nav.me?.balance ?? 0)}<span className="muted small"> на балансе</span></p>
+        <p className="muted">Сейчас на балансе <b className="num" style={{ color: "var(--ink)" }}><AnimatedMoney value={nav.me?.balance ?? 0} /></b></p>
       </div>
       {!info.enabled ? (
         <Notice title="Пополнение пока недоступно" text="Магазин ещё не настроил приём платежей. Попробуйте позже." />
@@ -64,8 +65,8 @@ function TopUpInner({ nav, active }: { nav: Nav; active: boolean }) {
         <InvoiceView invoice={invoice} setInvoice={setInvoice} onDone={() => { setInvoice(null); nav.refreshMe(); load(); }} />
       ) : (
         <>
-          <WalletBlock info={info} setInfo={setInfo} />
           <NewInvoice info={info} onCreated={setInvoice} />
+          <WalletBlock info={info} setInfo={setInfo} />
         </>
       )}
       {!invoice && history && history.length > 0 && (
@@ -147,7 +148,7 @@ function WalletBlock({ info, setInfo }: { info: WalletInfo; setInfo: (w: WalletI
 
   return (
     <section className="band">
-      <h2>Кошелёк</h2>
+      <h2>TON-кошелёк</h2>
       {linked ? (
         <>
           <dl className="specs">
@@ -167,7 +168,7 @@ function WalletBlock({ info, setInfo }: { info: WalletInfo; setInfo: (w: WalletI
       ) : (
         <>
           <p className="muted">Подключите TON-кошелёк (Telegram Wallet, Tonkeeper и другие): перевод откроется в нём уже заполненным, останется подтвердить.</p>
-          <button className="btn wide" disabled={busy} onClick={connect}>{busy ? "Ждём кошелёк…" : "Подключить кошелёк"}</button>
+          <button className="btn ghost wide" disabled={busy} onClick={connect}>{busy ? "Ждём кошелёк…" : "Подключить кошелёк"}</button>
         </>
       )}
     </section>
@@ -214,22 +215,30 @@ function NewInvoice({ info, onCreated }: { info: WalletInfo; onCreated: (i: Invo
 
   return (
     <section className="band">
-      <h2>Сумма</h2>
-      <div className="segment" role="tablist">
+      <h2>Способ оплаты</h2>
+      <div className="methods" role="radiogroup" aria-label="Способ оплаты">
         {info.assets.map((a) => (
-          <button key={a} role="tab" aria-selected={asset === a} className={asset === a ? "on" : ""} onClick={() => setAsset(a)}>{COIN[a]}</button>
+          <button key={a} role="radio" aria-checked={asset === a} className={`method ${asset === a ? "on" : ""}`} onClick={() => { haptic("select"); setAsset(a); }}>
+            <span className={`coin ${a}`} aria-hidden="true">{a === "usdt" ? "₮" : "G"}</span>
+            <span className="mt"><b>{COIN[a]}</b><span className="small muted">{a === "usdt" ? "Сеть TON · 1:1 к доллару" : "Сеть TON · по курсу"}</span></span>
+            <span className="radio" aria-hidden="true" />
+          </button>
         ))}
       </div>
-      <label className="field" htmlFor="topup-amount">
-        <span>Зачислить на баланс, {unit}</span>
-        <input id="topup-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
-      </label>
-      <div className="chips">
-        {presets.map((p) => (
-          <button key={p} className={n === p ? "chip on" : "chip"} onClick={() => setAmount(String(p))}>{unit === "Gram" ? `${p} Gram` : `$${p}`}</button>
-        ))}
+      <div className="amount">
+        <label htmlFor="topup-amount" className="small muted">Зачислить на баланс</label>
+        <div className="amount-input">
+          {unit === "$" && <b>$</b>}
+          <input id="topup-amount" inputMode="decimal" value={amount} style={{ width: `${Math.max(1, amount.length) + 0.6}ch` }} onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} />
+          {unit === "Gram" && <b>Gram</b>}
+        </div>
+        <div className="chips">
+          {presets.map((p) => (
+            <button key={p} className={n === p ? "chip on" : "chip"} onClick={() => { haptic("select"); setAmount(String(p)); }}>{unit === "Gram" ? `${p} Gram` : `$${p}`}</button>
+          ))}
+        </div>
       </div>
-      <p className="small muted">
+      <p className="small muted" style={{ margin: "12px 0" }}>
         {unit === "Gram" && valid ? `≈ $${usdAmount.toFixed(2)} на баланс. ` : ""}
         От {money(info.minUsd)} до {money(info.maxUsd)}. {asset === "usdt" ? "USD₮ зачисляется 1:1 к доллару." : "Сумма в Gram считается по курсу и фиксируется на 30 минут."}
       </p>
@@ -294,8 +303,11 @@ function InvoiceView({ invoice, setInvoice, onDone }: { invoice: Invoice; setInv
 
   return (
     <section className="band">
-      <h2>Оплата {invoice.amountCoin} {COIN[invoice.asset]}</h2>
-      <p className="muted">Зачислим {money(invoice.amountUsd)}. Счёт действует {mm}:{ss}.</p>
+      <div className="amount" style={{ marginTop: 0 }}>
+        <span className="small muted">К оплате</span>
+        <p className="wallet-amount" style={{ marginTop: 0 }}>{invoice.amountCoin} <span className="muted" style={{ fontSize: 22 }}>{COIN[invoice.asset]}</span></p>
+        <span className="small muted">Зачислим {money(invoice.amountUsd)} · счёт действует <span className="timer">{mm}:{ss}</span></span>
+      </div>
       <div className="progress-note"><span className="pulse" />Ждём перевод в сети TON — обычно до минуты</div>
 
       {invoice.tonconnect && wallet && (

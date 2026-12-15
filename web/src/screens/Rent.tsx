@@ -60,7 +60,7 @@ export function RentCatalog({ nav, initial, active }: { nav: Nav; initial: RentC
       <div className="chips scroll band">
         {SORTS.map((s) => <button key={s.id} className={s.id === sort ? "chip on" : "chip"} onClick={() => setSort(s.id)}>{s.label}</button>)}
       </div>
-      {stale && <div className="band"><div className="alert">Marketapp сейчас не отвечает — показаны недавние предложения. Цена проверяется перед оплатой.</div></div>}
+      {stale && <div className="band"><div className="alert info">Каталог обновляется — показаны недавние предложения. Цена проверяется перед оплатой.</div></div>}
 
       {error && !items ? <Notice title="Не удалось загрузить каталог" text={error.message} action="Повторить" onAction={() => load(null)} />
         : !items ? <Rows n={6} />
