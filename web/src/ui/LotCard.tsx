@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ListItem } from "../api";
+import { categoryBg } from "../categoryBg";
 import { gradientOf } from "../format";
 import { money } from "../money";
 
@@ -7,18 +8,9 @@ import { money } from "../money";
 const LOT_BG_VARIANTS = 4;
 const LOT_BG = new Set(["steam", "epicgames", "battlenet", "ea", "uplay", "socialclub", "telegram", "riot", "fortnite", "mihoyo",
   "supercell", "roblox", "minecraft", "world-of-tanks", "wot-blitz", "escape-from-tarkov", "warface"]);
-// Owner-supplied category backgrounds (public/category-backgrounds): win over the generated set.
-const CATEGORY_BG: Record<string, { file: string; pos: string }> = {
-  steam: { file: "steam.jpg", pos: "46% 50%" },
-  telegram: { file: "telegram.jpg", pos: "64% 50%" },
-  fortnite: { file: "fortnite.jpg", pos: "22% 50%" },
-  riot: { file: "valorant-lol.jpg", pos: "22% 50%" },
-  mihoyo: { file: "genshin-hsr-zzz.jpg", pos: "68% 50%" },
-  supercell: { file: "supercell.jpg", pos: "45% 50%" },
-};
 function lotBg(it: ListItem): { src: string; pos?: string } | null {
-  const own = it.category ? CATEGORY_BG[it.category] : undefined;
-  if (own) return { src: `${import.meta.env.BASE_URL}category-backgrounds/${own.file}`, pos: own.pos };
+  const own = categoryBg(it.category);
+  if (own) return own;
   if (!it.category || !LOT_BG.has(it.category)) return null;
   const n = Math.abs(Math.trunc(it.id)) % LOT_BG_VARIANTS;
   return { src: `${import.meta.env.BASE_URL}lot-bg/${it.category}/${n + 1}.webp` };
