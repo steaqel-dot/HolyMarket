@@ -5,6 +5,8 @@ import { gradientOf } from "../format";
 import { haptic } from "../tg";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
+import { fragMeta, type FragMeta } from "../stars";
+import { PremiumIcon, StarIcon } from "./Stars";
 
 const SLIDES = [
   { kicker: "ГАРАНТИЯ НА ЛОТЫ", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", bg: "linear-gradient(120deg,#ff2bd6,#6d28ff 60%,#2f1a8a)", go: "catalog" },
@@ -31,6 +33,8 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
   const [rent, setRent] = useState<RentMeta | null>(null);
   useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
+  const [frag, setFrag] = useState<FragMeta | null>(null);
+  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
   const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
 
   const shown = more ? cats : cats.slice(0, FIRST_TILES);
@@ -59,6 +63,28 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
           </button>
         )}
       </div>
+
+      {frag?.available && (
+        <>
+          <div className="shelf-head band"><h2>Telegram Stars и Premium</h2></div>
+          <div className="frag-entries band">
+            {frag.stars.enabled && (
+              <button className="frag-entry stars" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
+                <StarIcon />
+                <b>Stars</b>
+                <span className="small">от {frag.stars.prices[0] ? `${frag.stars.prices[0].quantity} шт.` : `${frag.stars.min} шт.`}</span>
+              </button>
+            )}
+            {frag.premium.enabled && frag.premium.periods.length > 0 && (
+              <button className="frag-entry premium" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
+                <PremiumIcon />
+                <b>Premium</b>
+                <span className="small">{frag.premium.periods.map((p) => p.months).join(" · ")} мес.</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
 
       {rentCats.length > 0 && (
         <>

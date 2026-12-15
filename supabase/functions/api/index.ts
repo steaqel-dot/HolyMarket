@@ -7,6 +7,7 @@ import * as admin from "./lib/admin.ts";
 import * as deposits from "./lib/deposits.ts";
 import * as sms from "./lib/sms.ts";
 import * as rent from "./lib/rent.ts";
+import * as stars from "./lib/stars.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -48,7 +49,9 @@ export async function handle(req: Request): Promise<Response> {
       try { smsOrders = await sms.reconcileSms(10); } catch (e) { console.error("sms reconcile", e); smsOrders = { error: String(e) }; }
       let rentOut: unknown = null;
       try { rentOut = await rent.reconcileRent(10); } catch (e) { console.error("rent reconcile", e); rentOut = { error: String(e) }; }
-      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut });
+      let fragOut: unknown = null;
+      try { fragOut = await stars.reconcileFragment(10); } catch (e) { console.error("fragment reconcile", e); fragOut = { error: String(e) }; }
+      return json(req, { ...orders, deposits: scan, sms: smsOrders, rent: rentOut, fragment: fragOut });
     }
 
     // ---- SMS4You webhooks: authenticated by the HMAC signature of the body
@@ -107,6 +110,13 @@ export async function handle(req: Request): Promise<Response> {
       return json(req, await accounts.confirmationCode(req, match[1], user));
     }
 
+    // ---- Telegram Stars / Premium (Fragment)
+    if (path === "/fragment/meta" && m === "GET") return json(req, await stars.meta(user));
+    if (path === "/fragment/quote" && m === "POST") return json(req, await stars.quote(req));
+    if (path === "/fragment/orders" && m === "POST") return json(req, await stars.createOrder(req, user));
+    if (path === "/fragment/orders" && m === "GET") return json(req, await stars.listOrders(user));
+    if ((match = path.match(new RegExp(`^/fragment/orders/${UUID}$`))) && m === "GET") return json(req, await stars.getUserOrder(match[1], user));
+
     // ---- rent (Marketapp)
     if (path === "/rent/meta" && m === "GET") return json(req, await rent.meta());
     if (path === "/rent/catalog" && m === "GET") return json(req, await rent.catalog(url, user, url.searchParams.get("admin") === "1"));
@@ -148,6 +158,22 @@ export async function handle(req: Request): Promise<Response> {
       if (path === "/admin/sms/webhooks" && m === "GET") return json(req, await sms.listWebhooks());
       if (path === "/admin/sms/settings" && m === "GET") return json(req, await sms.getSettings());
       if (path === "/admin/sms/settings" && m === "PUT") return json(req, await sms.putSettings(req, user));
+      // Fragment Stars / Premium
+      if (path === "/admin/fragment/overview" && m === "GET") return json(req, await stars.adminOverview());
+      if (path === "/admin/fragment/settings" && m === "PUT") return json(req, await stars.adminPutSettings(req));
+      if (path === "/admin/fragment/check" && m === "POST") return json(req, await stars.adminCheck());
+      if (path === "/admin/fragment/resume" && m === "POST") return json(req, await stars.adminResume());
+      if (path === "/admin/fragment/login/start" && m === "POST") return json(req, await stars.adminLoginStart(req));
+      if (path === "/admin/fragment/login/poll" && m === "POST") return json(req, await stars.adminLoginPoll());
+      if (path === "/admin/fragment/logout" && m === "POST") return json(req, await stars.adminLogout());
+      if (path === "/admin/fragment/orders" && m === "GET") return json(req, await stars.adminOrders(url));
+      if ((match = path.match(new RegExp(`^/admin/fragment/orders/${UUID}$`))) && m === "GET") return json(req, await stars.adminOrderDetail(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/fragment/orders/${UUID}/(retry|complete|refund|check)$`))) && m === "POST") {
+        return json(req, await stars.adminOrderAction(match[1], match[2], req, user));
+      }
+      if (path === "/admin/fragment/events" && m === "GET") return json(req, await stars.adminEvents(url));
+      if (path === "/admin/fragment/errors" && m === "GET") return json(req, await stars.adminErrors());
+
       // Marketapp rent
       if (path === "/admin/rent/overview" && m === "GET") return json(req, await rent.adminOverview());
       if (path === "/admin/rent/settings" && m === "PUT") return json(req, await rent.adminPutSettings(req, user));

@@ -5,6 +5,8 @@ import { dateTime } from "../format";
 import { money, setCurrency, useMoney } from "../money";
 import { Mark, Notice, Rows } from "../ui/kit";
 import { daysLabel, endDate, ORDER_CLASS, RENT_MARK, rentMeta, type Rental, type RentOrder } from "../rent";
+import type { FragOrder } from "../stars";
+import { FragList } from "./Stars";
 
 interface Tx { id: number; amount: number; balance_after: number; currency?: "USD" | "RUB"; kind: string; comment: string | null; created_at: string }
 
@@ -13,7 +15,8 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [view, setView] = useState<"orders" | "rent" | "balance">("orders");
+  const [view, setView] = useState<"orders" | "rent" | "stars" | "balance">("orders");
+  const [frag, setFrag] = useState<FragOrder[] | null>(null);
   const [rentOn, setRentOn] = useState(false);
   const [rent, setRent] = useState<{ rentals: Rental[]; orders: RentOrder[] } | null>(null);
   const [txs, setTxs] = useState<Tx[] | null>(null);
@@ -40,6 +43,9 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
     }).catch(() => {});
   }, [active]);
   useEffect(() => {
+    if (active) api<{ items: FragOrder[] }>("/fragment/orders").then((r) => setFrag(r.items)).catch(() => {});
+  }, [active, view]);
+  useEffect(() => {
     if (view === "balance" && active) api<{ transactions: Tx[] }>("/balance/history").then((r) => setTxs(r.transactions)).catch((e) => setError(e));
   }, [view, active]);
 
@@ -60,10 +66,11 @@ export function Orders({ nav, active }: { nav: Nav; active: boolean }) {
       <div className="segment band" role="tablist">
         <button role="tab" aria-selected={view === "orders"} className={view === "orders" ? "on" : ""} onClick={() => setView("orders")}>Заказы</button>
         {rentOn && <button role="tab" aria-selected={view === "rent"} className={view === "rent" ? "on" : ""} onClick={() => setView("rent")}>Аренда</button>}
+        {frag && frag.length > 0 && <button role="tab" aria-selected={view === "stars"} className={view === "stars" ? "on" : ""} onClick={() => setView("stars")}>Stars</button>}
         <button role="tab" aria-selected={view === "balance"} className={view === "balance" ? "on" : ""} onClick={() => setView("balance")}>Операции</button>
       </div>
 
-      {view === "rent" ? <RentList data={rent} nav={nav} /> : view === "orders" ? (
+      {view === "stars" ? (frag ? <FragList items={frag} /> : <Rows n={3} />) : view === "rent" ? <RentList data={rent} nav={nav} /> : view === "orders" ? (
         error && !orders ? <Notice title="Не удалось загрузить заказы" text={error.message} action="Повторить" onAction={() => load(1)} />
         : !orders ? <Rows n={4} />
         : orders.length === 0 ? <Notice title="Покупок пока нет" text="Выберите аккаунт в каталоге — после оплаты он появится здесь вместе с данными для входа." action="Перейти в магазин" onAction={() => nav.tab({ name: "home" })} />

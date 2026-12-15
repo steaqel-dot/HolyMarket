@@ -7,10 +7,11 @@ import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { confirmDialog, openLink } from "../tg";
 import { SmsAdmin } from "./AdminSms";
 import { RentAdmin } from "./AdminRent";
+import { FragmentAdmin } from "./AdminFragment";
 
-type Tab = "overview" | "lzt" | "sms" | "rent" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "lzt" | "sms" | "rent" | "fragment" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "rent", label: "Marketapp" }, { id: "fragment", label: "Stars и Premium" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -30,6 +31,7 @@ export function Admin({ nav }: { nav: Nav }) {
       {tab === "lzt" && <LztBalance />}
       {tab === "sms" && <SmsAdmin />}
       {tab === "rent" && <RentAdmin nav={nav} />}
+      {tab === "fragment" && <FragmentAdmin />}
       {tab === "orders" && <OrdersAdmin />}
       {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}

@@ -22,6 +22,8 @@ import { tonapi } from "./ton.ts";
 export interface Rates {
   tonUsd: number;
   rubPerUsd: number;
+  /** KZT per 1 USD, shown next to Stars/Premium prices; null if tonapi has none. */
+  kztPerUsd?: number | null;
   fetchedAt: string;
 }
 
@@ -31,7 +33,7 @@ const STALE_MS = 24 * 3600_000;
 
 async function fetchRates(): Promise<Rates> {
   const r = await tonapi<{ rates?: Record<string, { prices?: Record<string, number> }> }>(
-    "/v2/rates?tokens=ton&currencies=usd,rub",
+    "/v2/rates?tokens=ton&currencies=usd,rub,kzt",
   );
   const p = Object.values(r.rates ?? {})[0]?.prices ?? {};
   const usd = Number(p.USD ?? p.usd);
@@ -40,7 +42,9 @@ async function fetchRates(): Promise<Rates> {
   const rubPerUsd = rub / usd;
   // Sanity bounds: a broken feed must not reprice the whole catalog.
   if (rubPerUsd < 20 || rubPerUsd > 1000) throw new Error(`tonapi: implausible RUB/USD ${rubPerUsd}`);
-  return { tonUsd: usd, rubPerUsd: Number(rubPerUsd.toFixed(6)), fetchedAt: new Date().toISOString() };
+  const kzt = Number(p.KZT ?? p.kzt);
+  const kztPerUsd = kzt > 0 && kzt / usd > 100 && kzt / usd < 5000 ? Number((kzt / usd).toFixed(4)) : null;
+  return { tonUsd: usd, rubPerUsd: Number(rubPerUsd.toFixed(6)), kztPerUsd, fetchedAt: new Date().toISOString() };
 }
 
 let memo: { at: number; rates: Rates } | null = null;

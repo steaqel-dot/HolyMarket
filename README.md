@@ -143,6 +143,48 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
   `GET /v1/rent/tg/status/`, `POST /v1/rent/tg/{nft}/display/`. `/v1/rent/cancel/` предназначен
   владельцам (снять NFT с аренды) и арендатору не нужен; история и события не используются.
 
+### Telegram Stars и Telegram Premium (Fragment)
+
+* **Fragment не даёт официального API.** Сервер работает с fragment.com так же, как сайт в браузере.
+  Это те же внутренние запросы, что в KzStarsBot (`fragment_buyer.py`):
+  * Stars: `updateStarsBuyState` → `searchStarsRecipient` → `initBuyStarsRequest` → `getBuyStarsLink`;
+  * Premium: `updatePremiumState` → `searchPremiumGiftRecipient` → `initGiftPremiumRequest` → `getGiftPremiumLink`.
+
+  Если Fragment изменит сайт, автопокупка остановится и заказы уйдут администратору. Деньги покупателей при этом не теряются.
+* **Вход** (Админ → Stars и Premium → Подключение):
+  1. Кошелёк магазина (`RENT_WALLET_*`) подключается к Fragment подписью `ton_proof`.
+  2. Вход в Telegram администратор подтверждает в приложении: по номеру телефона или по ссылке.
+  3. Сессия (cookies `stel_*`) хранится в `app_settings` в зашифрованном виде (`CREDENTIALS_KEY`).
+
+  Вместо входа можно задать секрет `FRAGMENT_COOKIES`.
+
+  CAPTCHA, 2FA и KYC не обходятся. Если Fragment требует KYC, автопокупка встаёт на паузу.
+* **Оплата:** транзакцию выдаёт Fragment, сервер подписывает её кошельком магазина (USD₮ или Gram, по настройке).
+  Перед подписью сервер проверяет:
+  * адресата (наш USD₮-кошелёк или адрес из ответа Fragment);
+  * сумму против цены Fragment;
+  * потолок: закупка + допуск, но не больше цены покупателю;
+  * комиссию сети (≤ 0,3 Gram);
+  * баланс кошелька.
+* **Деньги покупателя:**
+  1. `hm_frag_order_create` резервирует их атомарно (ключ идемпотентности).
+  2. Заказ завершается, только когда платёж найден в сети и прошёл (для USD₮ — вся цепочка jetton-перевода).
+  3. Если сообщение истекло и не было исполнено, заказ повторяется, затем деньги возвращаются один раз (`hm_frag_order_refund`).
+  4. Если результат неясен, заказ попадает «На проверку» к администратору.
+* **Ручной режим:** без автопокупки, без входа, при KYC, превышении цены или нехватке средств заказ ждёт администратора.
+  Администратор покупает на fragment.com и нажимает «Выполнено» или «Вернуть деньги».
+* **Цены** задаются в админке без правки кода:
+  * закупка за звезду;
+  * закупка Premium на 3/6/12 мес.;
+  * наценка;
+  * минимум и максимум звёзд, готовые варианты;
+  * суточные лимиты;
+  * допуск цены;
+  * курс ₸ (пусто — автоматически с tonapi).
+
+  Учёт в $, сумма в тенге показывается справочно.
+* **Таблицы:** `fragment_orders`, `fragment_order_events` (журнал), `fragment_api_errors`; проводки `fragment_purchase` / `fragment_refund`.
+
 ### Используемые методы LZT.Market API
 
 Сверено с официальной OpenAPI‑схемой Market API v1.1.85.
@@ -210,6 +252,7 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
    | `RENT_WALLET_MNEMONIC` | сид-фраза кошелька, с которого оплачивается аренда: 24 слова TON или 12/24 слова BIP39 (Tonkeeper 12 слов и др.) |
    | `RENT_WALLET_VERSION` | необязательно: `v5r1` (W5), `v4r2`, `v3r2`; без него при заданном адресе версия подбирается сама |
    | `RENT_WALLET_ADDRESS` | адрес этого кошелька (обязателен для 12 слов): сервер подберёт по нему версию и путь и не подпишет ничего, если слова дают другой кошелёк |
+   | `FRAGMENT_COOKIES` | необязательно: cookies входа в Fragment (`stel_ssid=…; stel_token=…; stel_ton_token=…`), если не входить из админки |
    | `TONCONNECT_DOMAINS` | необязательно: домен(ы) Mini App для `ton_proof`, по умолчанию `steaqel-dot.github.io` |
 
 3. **Функция:** `supabase functions deploy api` (в `config.toml` выключен `verify_jwt`: функция сама проверяет `initData`).
@@ -226,6 +269,10 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
 9. «Админ» → «SMS4You»: скопировать адрес webhook в кабинет SMS4You (события
    `activation.sms.received`, `activation.status.changed`), нажать «Обновить каталог из SMS4You».
 10. «Админ» → «Marketapp»: проверить подключение и баланс кошелька аренды, задать наценку и включить категории.
+11. «Админ» → «Stars и Premium»:
+    1. Войти в Fragment, подтвердив вход в Telegram.
+    2. Задать закупку и наценку.
+    3. Включить Stars/Premium и при желании автопокупку.
 
 ## Разработка
 
