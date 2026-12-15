@@ -875,7 +875,6 @@ body::after {
 
 /* ---------- hit card: marketplace conveyor */
 .cv { position: absolute; inset: 0; overflow: hidden; contain: paint; }
-.cv-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
 .cv-wall {
   position: absolute; inset: -70px -90px; display: grid; align-content: center; gap: 10px;
   transform: perspective(720px) rotateX(18deg) rotateZ(-14deg); transform-origin: 60% 45%;
@@ -924,4 +923,14 @@ body::after {
 }
 @keyframes cv-move { to { transform: translate3d(-50%, 0, 0); } }
 .hit.live { min-height: 304px; }
-.cv.has-photo .cv-wall { opacity: 0.62; }
+.cv-nfts { opacity: 0.9; }
+.cv-nft {
+  position: relative; width: 78px; height: 92px; border-radius: 18px; overflow: hidden; display: grid; place-items: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+.cv-nft img { width: 64px; height: 64px; object-fit: contain; margin-top: -14px; }
+.cv-nft svg { width: 34px; height: 34px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; margin-top: -14px; }
+.cv-nft em {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; font-style: normal; font-size: 9.5px; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

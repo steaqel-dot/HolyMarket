@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import type { ListItem } from "../api";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, type ListItem } from "../api";
+import type { RentItem } from "../rent";
 import { gradientOf } from "../format";
 import { money } from "../money";
 
@@ -22,13 +23,13 @@ export function HitArt({ slug, mark, items }: { slug: string; mark: string; item
     const x = t.tile(i);
     return <span key={i} className="cv-tile" style={{ background: x.bg }}>{x.body}{x.label && <em>{x.label}</em>}</span>;
   });
-  const [photoOk, setPhotoOk] = useState(true);
-  const photo = PHOTOS.has(slug) && photoOk ? `${import.meta.env.BASE_URL}hit/${slug}.webp` : null;
+  // Telegram also gets a row of collectible gifts (NFT) from the rent catalog.
+  const gifts = useGifts(slug === "telegram");
   return (
-    <div className={`cv ${photo ? "has-photo" : ""}`} aria-hidden="true" style={{ background: t.bg ?? gradientOf(slug, mark) }}>
-      {photo && <img className="cv-photo" src={photo} alt="" onError={() => setPhotoOk(false)} />}
+    <div className="cv" aria-hidden="true" style={{ background: t.bg ?? gradientOf(slug, mark) }}>
       <div className="cv-wall">
         <Row speed={34} cls="cv-tiles">{tiles}</Row>
+        {slug === "telegram" && <Row speed={40} cls="cv-nfts">{nftTiles(gifts)}</Row>}
         <Row speed={42} reverse cls="cv-lots">{lotChips}</Row>
         <Row speed={30} cls="cv-tags">{tags}</Row>
         <Row speed={48} reverse cls="cv-lots">{[...lotChips.slice(2), ...lotChips.slice(0, 2)]}</Row>
@@ -38,8 +39,38 @@ export function HitArt({ slug, mark, items }: { slug: string; mark: string; item
   );
 }
 
-/** Platforms that have a backdrop photo in public/hit/<slug>.webp. */
-const PHOTOS = new Set<string>(["telegram"]);
+let giftsPromise: Promise<RentItem[]> | null = null;
+function useGifts(on: boolean): RentItem[] | null {
+  const [g, setG] = useState<RentItem[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    giftsPromise ??= api<{ items: RentItem[] }>("/rent/catalog?category=gifts&sort=price_per_day")
+      .then((r) => r.items.filter((x) => x.image).slice(0, 12))
+      .catch(() => { giftsPromise = null; return []; });
+    let live = true;
+    giftsPromise.then((x) => live && setG(x));
+    return () => { live = false; };
+  }, [on]);
+  return g;
+}
+
+const NFT_BG = ["linear-gradient(160deg,#0f766e,#5eead4)", "linear-gradient(160deg,#9d174d,#f9a8d4)", "linear-gradient(160deg,#1e3a8a,#93c5fd)", "linear-gradient(160deg,#854d0e,#fde047)", "linear-gradient(160deg,#5b21b6,#c4b5fd)"];
+const GIFT_SVG = <svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-4-5-1.5S10 7 12 7zM12 7c1.5-3 5-4 5-1.5S14 7 12 7z" /></svg>;
+
+/** Collectible gift tiles: real gift pictures when the rent catalog has them. */
+function nftTiles(gifts: RentItem[] | null) {
+  if (gifts && gifts.length) {
+    return gifts.map((g, i) => (
+      <span key={g.id} className="cv-nft" style={{ background: pick(NFT_BG, i) }}>
+        <img src={g.image!} alt="" loading="lazy" />
+        <em>{g.name}</em>
+      </span>
+    ));
+  }
+  return Array.from({ length: 8 }, (_, i) => (
+    <span key={i} className="cv-nft" style={{ background: pick(NFT_BG, i) }}>{GIFT_SVG}<em>Подарок NFT</em></span>
+  ));
+}
 
 function Row({ children, speed, reverse, cls }: { children: ReactNode[]; speed: number; reverse?: boolean; cls: string }) {
   // Repeat short sets so one half is always wider than the card.
