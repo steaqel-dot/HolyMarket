@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
-import type { Meta } from "../api";
+import { api, type Meta } from "../api";
+import { categoryBg } from "../categoryBg";
 import { haptic } from "../tg";
 import { CatScene } from "../ui/CatScene";
 
@@ -34,10 +35,10 @@ export function Accounts({ nav }: { nav: Nav }) {
         <h1>Аккаунты</h1>
         <p className="muted">Проверенные аккаунты {cats.length ? `${cats.length} платформ` : "популярных платформ"} с гарантией. Данные для входа — сразу после оплаты.</p>
       </section>
-      <div className="acc-grid band">
+      <div className="acc-grid v3 band">
         {cats.length === 0
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="acc-card sk" />)
-          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
+          : cats.map((c) => <AccCard key={c.slug} c={c} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
       </div>
     </div>
   );
@@ -45,25 +46,102 @@ export function Accounts({ nav }: { nav: Nav }) {
 
 type Cat = Meta["categories"][number];
 
-function AccCard({ c, wide, onOpen }: { c: Cat; wide: boolean; onOpen: () => void }) {
-  // Animate only while the card is on screen.
+// Original 3D object + colour atmosphere per category (public/cat3d/*.webp).
+const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
+  steam: { obj: "steam", c1: "#2563eb", c2: "#60a5fa" },
+  telegram: { obj: "telegram", c1: "#0ea5e9", c2: "#7dd3fc" },
+  fortnite: { obj: "fortnite", c1: "#7c3aed", c2: "#c084fc" },
+  riot: { obj: "riot", c1: "#e11d48", c2: "#fb7185" },
+  mihoyo: { obj: "mihoyo", c1: "#7c3aed", c2: "#f0abfc" },
+  supercell: { obj: "supercell", c1: "#f59e0b", c2: "#fde68a" },
+  epicgames: { obj: "gamepad", c1: "#64748b", c2: "#e2e8f0" },
+  battlenet: { obj: "gamepad", c1: "#0284c7", c2: "#7dd3fc" },
+  ea: { obj: "gamepad", c1: "#ea580c", c2: "#fdba74" },
+  uplay: { obj: "gamepad", c1: "#4f46e5", c2: "#a5b4fc" },
+  socialclub: { obj: "gamepad", c1: "#ca8a04", c2: "#fde047" },
+  roblox: { obj: "voxel", c1: "#475569", c2: "#cbd5e1" },
+  minecraft: { obj: "voxel", c1: "#16a34a", c2: "#86efac" },
+  "world-of-tanks": { obj: "shield", c1: "#65a30d", c2: "#d9f99d" },
+  "wot-blitz": { obj: "shield", c1: "#d97706", c2: "#fcd34d" },
+  "escape-from-tarkov": { obj: "crate", c1: "#78716c", c2: "#d6d3d1" },
+  warface: { obj: "crate", c1: "#ea580c", c2: "#fdba74" },
+};
+function lookOf(slug: string) {
+  if (LOOK[slug]) return LOOK[slug];
+  let h = 0;
+  for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return { obj: "gamepad", c1: `hsl(${h} 70% 45%)`, c2: `hsl(${h} 90% 75%)` };
+}
+
+const plural = (n: number) => {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? "аккаунт" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "аккаунта" : "аккаунтов";
+};
+const counts = new Map<string, Promise<number | null>>();
+function countOf(slug: string) {
+  let p = counts.get(slug);
+  if (!p) {
+    p = api<{ total?: number }>(`/accounts/search?category=${encodeURIComponent(slug)}&sort=newest&page=1`)
+      .then((r) => (typeof r.total === "number" && r.total > 0 ? r.total : null))
+      .catch(() => null);
+    counts.set(slug, p);
+  }
+  return p;
+}
+
+function AccCard({ c, onOpen }: { c: Cat; onOpen: () => void }) {
+  // Animate and count only once the card is on screen.
   const ref = useRef<HTMLButtonElement>(null);
   const [run, setRun] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [count, setCount] = useState<number | null>(null);
+  const [objOk, setObjOk] = useState(true);
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setRun(true); return; }
-    const io = new IntersectionObserver(([e]) => setRun(e.isIntersecting), { rootMargin: "60px" });
+    if (!el || typeof IntersectionObserver === "undefined") { setRun(true); setSeen(true); return; }
+    const io = new IntersectionObserver(([e]) => { setRun(e.isIntersecting); if (e.isIntersecting) setSeen(true); }, { rootMargin: "80px" });
     io.observe(el);
     return () => io.disconnect();
   }, []);
+  useEffect(() => {
+    if (!seen) return;
+    let live = true;
+    countOf(c.slug).then((n) => live && setCount(n));
+    return () => { live = false; };
+  }, [seen, c.slug]);
+  const look = lookOf(c.slug);
+  const bg = categoryBg(c.slug);
+  const tilt = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--px", String((e.clientX - r.left) / r.width - 0.5));
+    e.currentTarget.style.setProperty("--py", String((e.clientY - r.top) / r.height - 0.5));
+  };
+  const untilt = (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); };
   return (
-    <button ref={ref} className={`acc-card ${wide ? "wide" : ""} ${run ? "run" : ""}`} onClick={onOpen}>
-      <CatScene slug={c.slug} />
-      <span className="acc-text">
-        <b>{c.title}</b>
-        <span>{TAGLINE[c.slug] ?? "Проверенные аккаунты с гарантией"}</span>
+    <button ref={ref} className={`acc-card v3 ${run ? "run" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
+      style={{ ["--c1" as string]: look.c1, ["--c2" as string]: look.c2 }}>
+      <span className="ac-atmo" aria-hidden="true">
+        {bg && <img src={bg.src} style={{ objectPosition: bg.pos }} alt="" decoding="async" loading="lazy" />}
       </span>
-      <span className="acc-go" aria-hidden="true">→</span>
+      <span className="ac-stage" aria-hidden="true">
+        <span className="ac-halo" />
+        {objOk
+          ? <img className="ac-obj" src={`${import.meta.env.BASE_URL}cat3d/${look.obj}.webp`} alt="" decoding="async" onError={() => setObjOk(false)} />
+          : <span className="ac-obj-fallback"><CatScene slug={c.slug} /></span>}
+      </span>
+      <span className="ac-foot">
+        <span className="ac-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 015 5v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a5 5 0 015-5zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01" /></svg>
+        </span>
+        <span className="ac-text">
+          <b>{c.title}</b>
+          <span>{count !== null ? `${count.toLocaleString("ru-RU")} ${plural(count)}` : TAGLINE[c.slug] ?? "Проверенные аккаунты"}</span>
+        </span>
+        <span className="ac-go" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6" /></svg>
+        </span>
+      </span>
     </button>
   );
 }
