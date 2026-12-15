@@ -1284,11 +1284,8 @@ img.cat-img { position: absolute; left: 0; top: 0; width: 100%; height: 135%; ob
 .hub-go { position: absolute; right: 16px; bottom: 16px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.22); backdrop-filter: blur(10px); font-size: 22px; line-height: 1; }
 @media (prefers-reduced-motion: reduce) { .hub-cover, .hub-float { animation: none; } }
 .hub-card.gifts.has-lanes { min-height: 214px; background: radial-gradient(120% 90% at 80% 0%, #6d28d9 0%, transparent 60%), linear-gradient(160deg, #1e1036, #120a22); }
-.hub-ribbon { position: absolute; inset: 12px 0 auto 0; display: grid; gap: 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-.hub-lane { display: flex; gap: 10px; width: max-content; animation: cv-move 40s linear infinite; will-change: transform; }
-.hub-lane.l0 { opacity: 0.35; filter: blur(0.6px); animation-duration: 60s; animation-direction: reverse; margin-left: -30px; }
-.hub-lane.l0 .hub-gift { width: 40px; height: 40px; border-radius: 12px; }
-.hub-gift { flex: none; width: 66px; height: 66px; border-radius: 18px; overflow: hidden; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.hub-gwall { inset: -90px -110px; gap: 12px; }
+.hub-gift { width: 40px; height: 40px; border-radius: 12px; }
+.hub-gift { flex: none; width: 64px; height: 64px; margin-right: 12px; border-radius: 18px; overflow: hidden; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
 .hub-gift img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hub-card.gifts.has-lanes::after { background: linear-gradient(180deg, transparent 52%, rgba(10, 5, 20, 0.9)); }
-@media (prefers-reduced-motion: reduce) { .hub-lane { animation: none; } }
+.hub-card.gifts.has-lanes::after { background: linear-gradient(180deg, rgba(10, 5, 20, 0.15) 0%, transparent 35%, rgba(10, 5, 20, 0.92) 100%); }

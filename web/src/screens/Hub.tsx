@@ -26,7 +26,10 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
       .then((r) => setGifts([...new Set(r.items.map((i) => i.image).filter(Boolean) as string[])].slice(0, 16)))
       .catch(() => {});
   }, [active, giftsOn, nav.me?.isAdmin, gifts.length]);
-  const lanes = gifts.length >= 4 ? [[...gifts].reverse(), gifts] : null;
+  // Five tilted lanes of the gifts on offer, each starting from a different one.
+  const lanes = gifts.length >= 4
+    ? Array.from({ length: 5 }, (_, li) => { const k = (li * 3) % gifts.length; const l = [...gifts.slice(k), ...gifts.slice(0, k)]; return li % 2 ? l.reverse() : l; })
+    : null;
   const covers = ["steam", "fortnite", "riot"].map(catThumb).filter(Boolean) as string[];
 
   return (
@@ -58,12 +61,16 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
         <button className={`hub-card gifts${lanes ? " has-lanes" : ""}`} disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
           <div className="hub-art" aria-hidden="true">
             {lanes ? (
-              <div className="hub-ribbon">
-                {lanes.map((lane, li) => (
-                  <div key={li} className={`hub-lane l${li}`}>
-                    {[...lane, ...lane, ...lane, ...lane].map((src, i) => <span key={i} className="hub-gift"><img src={src} alt="" loading="lazy" /></span>)}
-                  </div>
-                ))}
+              <div className="cv hub-gwall-wrap">
+                <div className="cv-wall hub-gwall">
+                  {lanes.map((lane, li) => (
+                    <div key={li} className="cv-row">
+                      <div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[46, 58, 40, 64, 52][li]}s` }}>
+                        {[...lane, ...lane, ...lane].map((src, i) => <span key={i} className="cv-cell hub-gift"><img src={src} alt="" loading="lazy" /></span>)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
               <><span className="hub-float f0">🎁</span><span className="hub-float f1">🧸</span><span className="hub-float f2">💎</span><span className="hub-float f3">🎀</span></>
