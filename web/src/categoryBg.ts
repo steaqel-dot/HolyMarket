@@ -14,3 +14,15 @@ export function categoryBg(slug: string | null | undefined): { src: string; pos:
   const own = slug ? CATEGORY_BG[slug] : undefined;
   return own ? { src: `${import.meta.env.BASE_URL}category-backgrounds/${own.file}`, pos: own.pos } : null;
 }
+
+// Owner card images (public/category-cards) for the categories without a background
+// above. They carry a caption at the bottom, so lot covers show only their upper part.
+const CARD_ONLY: Record<string, string> = {
+  epicgames: "epicgames.jpg", battlenet: "battlenet.jpg", ea: "ea.jpg", uplay: "ubisoft.jpg", socialclub: "rockstar.jpg",
+  roblox: "roblox.jpg", minecraft: "minecraft.jpg", "world-of-tanks": "world-of-tanks.jpg", "wot-blitz": "wot-blitz.jpg",
+  "escape-from-tarkov": "escape-from-tarkov.jpg", warface: "warface.jpg",
+};
+export function cardOnlyBg(slug: string | null | undefined): string | null {
+  const f = slug ? CARD_ONLY[slug] : undefined;
+  return f ? `${import.meta.env.BASE_URL}category-cards/${f}` : null;
+}

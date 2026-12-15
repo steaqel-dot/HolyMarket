@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ListItem } from "../api";
-import { categoryBg } from "../categoryBg";
+import { cardOnlyBg, categoryBg } from "../categoryBg";
 import { gradientOf } from "../format";
 import { money } from "../money";
 
@@ -8,9 +8,11 @@ import { money } from "../money";
 const LOT_BG_VARIANTS = 4;
 const LOT_BG = new Set(["steam", "epicgames", "battlenet", "ea", "uplay", "socialclub", "telegram", "riot", "fortnite", "mihoyo",
   "supercell", "roblox", "minecraft", "world-of-tanks", "wot-blitz", "escape-from-tarkov", "warface"]);
-function lotBg(it: ListItem): { src: string; pos?: string } | null {
+function lotBg(it: ListItem): { src: string; pos?: string; crop?: boolean } | null {
   const own = categoryBg(it.category);
   if (own) return own;
+  const card = cardOnlyBg(it.category);
+  if (card) return { src: card, crop: true };
   if (!it.category || !LOT_BG.has(it.category)) return null;
   const n = Math.abs(Math.trunc(it.id)) % LOT_BG_VARIANTS;
   return { src: `${import.meta.env.BASE_URL}lot-bg/${it.category}/${n + 1}.webp` };
@@ -29,7 +31,7 @@ export function LotCard({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
           <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} />
         ) : bg && !bgBroken ? (
           <>
-            <img className="lot-bg" src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
+            <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
             <span className="lot-fx" />
             <span className="lot-cat">{it.categoryTitle}</span>
           </>
