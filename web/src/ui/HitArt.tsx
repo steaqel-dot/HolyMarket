@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type ListItem } from "../api";
 import type { RentItem } from "../rent";
 import { gradientOf } from "../format";
+import { CatImg } from "./kit";
 import { money } from "../money";
 
 /**
@@ -12,7 +13,7 @@ import { money } from "../money";
  * row holds its set twice.
  */
 export function HitArt({ slug, mark, items }: { slug: string; mark: string; items: ListItem[] | null }) {
-  const t = THEMES[slug] ?? generic(mark);
+  const t = THEMES[slug] ?? generic(mark, slug);
   // Only lots of this very platform, never another category's.
   const lots = (items ?? []).filter((it) => it.category === slug).slice(0, 10);
   const tags = t.tags.map((x) => <span key={x} className="cv-tag"><i style={{ background: t.dot }} />{x}</span>);
@@ -91,7 +92,7 @@ function LotChip({ it }: { it: ListItem }) {
   return (
     <span className="cv-lot">
       <span className="cv-thumb" style={{ background: gradientOf(it.category, it.mark) }}>
-        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} /> : it.mark}
+        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} /> : <CatImg slug={it.category} fallback={it.mark} />}
       </span>
       <span className="cv-lt"><b>{it.title}</b><span>{sub}</span></span>
     </span>
@@ -167,11 +168,11 @@ const THEMES: Record<string, Theme> = {
   },
 };
 
-function generic(mark: string): Theme {
+function generic(mark: string, slug: string): Theme {
   return {
     dot: "#fff",
     tags: ["Гарантия", "Родная почта", "Выдача сразу", "Проверенный лот", "Полный доступ", "Смена данных"],
-    tile: (i) => ({ bg: `rgba(255,255,255,${0.1 + (i % 3) * 0.05})`, body: <b className="cv-ava">{mark}</b> }),
+    tile: (i) => ({ bg: `rgba(255,255,255,${0.1 + (i % 3) * 0.05})`, body: <CatImg slug={slug} fallback={<b className="cv-ava">{mark}</b>} /> }),
   };
 }
 

@@ -1167,3 +1167,10 @@ body::after {
 
 /* Lot covers from owner card images: show the upper part, the baked caption stays out of frame. */
 .lot-cover .lot-bg.crop { inset: 0 0 auto 0; height: 135%; object-position: 50% 0%; }
+
+/* Category picture in place of letter marks: upper part of the owner card image. */
+.mark, .cv-thumb, .cv-tile, .page-cover { position: relative; overflow: hidden; }
+img.cat-img { position: absolute; left: 0; top: 0; width: 100%; height: 135%; object-fit: cover; object-position: 50% 0%; }
+.poster-cover .lot-bg { position: absolute; inset: 0; }
+.poster-cover .lot-bg.crop { inset: 0 0 auto 0; height: 135%; object-position: 50% 0%; }
+.art-hero .art-bg img.item-bg.crop { height: 135%; object-position: 50% 0%; }

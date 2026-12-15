@@ -5,6 +5,7 @@ import { gradientOf } from "../format";
 import { money } from "../money";
 import { haptic } from "../tg";
 import { Notice, Sheet, toast } from "../ui/kit";
+import { lotBg } from "../categoryBg";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
   skins: "Скины", pickaxes: "Кирки", dances: "Эмоции", gliders: "Дельтапланы",
@@ -78,7 +79,7 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
     <article className="item">
       <div className="art-hero band">
         <div className="art-bg" style={{ background: gradientOf(item.category, item.mark) }}>
-          {item.images[0] ? <img src={item.images[0]} alt="" /> : <span className="hit-art" aria-hidden="true">{item.mark}</span>}
+          {item.images[0] ? <img src={item.images[0]} alt="" /> : <ItemBg category={item.category} id={item.id} mark={item.mark} />}
         </div>
         <div className="item-head">
           <p className="eyebrow">{item.categoryTitle}</p>
@@ -185,4 +186,12 @@ function ItemSkeleton() {
       {Array.from({ length: 6 }, (_, i) => <div key={i} className="sk line" style={{ marginTop: 18 }} />)}
     </div>
   );
+}
+
+/** Category picture behind a lot without seller photos; the letter mark only if none loads. */
+function ItemBg({ category, id, mark }: { category: string | null; id: number; mark: string }) {
+  const [broken, setBroken] = useState(false);
+  const bg = lotBg(category, id);
+  if (!bg || broken) return <span className="hit-art" aria-hidden="true">{mark}</span>;
+  return <img className={`item-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" onError={() => setBroken(true)} />;
 }

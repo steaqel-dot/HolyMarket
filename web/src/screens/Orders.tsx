@@ -51,7 +51,7 @@ export function Orders({ nav, active, initialView }: { nav: Nav; active: boolean
           <div className="list">
             {orders.map((o) => (
               <button key={o.id} className="row" onClick={() => nav.push({ name: "order", id: o.id })}>
-                <Mark mark={o.mark} />
+                <Mark mark={o.mark} cat={o.category} />
                 <div className="row-main">
                   <div className="row-title">{o.title}</div>
                   <div className="row-meta"><span className={`status ${o.status}`}>{o.statusLabel}</span><span className="muted">{dateTime(o.createdAt)}</span></div>

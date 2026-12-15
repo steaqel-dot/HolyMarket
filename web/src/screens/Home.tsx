@@ -5,6 +5,7 @@ import { gradientOf } from "../format";
 import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
+import { lotBg } from "../categoryBg";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
 import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
@@ -113,7 +114,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
               )}
               {hit ? (
                 <button className="hit-strip" key={`s${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(hit.id); }}>
-                  <Mark mark={hit.mark} size={42} />
+                  <Mark mark={hit.mark} image={hit.image} cat={hit.category} size={42} />
                   <span className="t"><b>{hit.title}</b><span>{hit.guarantee ? `Гарантия ${hit.guarantee}` : "Выдача сразу"}</span></span>
                   <span className="price-pill">{money(hit.price)}</span>
                 </button>
@@ -168,11 +169,15 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
 function Poster({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
+  const [bgBroken, setBgBroken] = useState(false);
+  const bg = lotBg(it.category, it.id);
   const sub = it.summary.slice(0, 2).map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ");
   return (
     <button className="poster" onClick={onOpen}>
       <div className="poster-cover" style={{ background: gradientOf(it.category, it.mark) }}>
-        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} /> : <span className="lot-mark">{it.mark}</span>}
+        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} />
+          : bg && !bgBroken ? <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
+          : <span className="lot-mark">{it.mark}</span>}
         <span className="poster-price">{money(it.price)}</span>
       </div>
       <b>{it.title}</b>
