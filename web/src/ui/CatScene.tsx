@@ -13,14 +13,88 @@ export function CatScene({ slug }: { slug: string }) {
   return (
     <div className={`cs ${art === "ok" ? "has-art" : ""}`} aria-hidden="true" style={{ background: s.bg }}>
       <i className="cs-glow" style={{ background: s.glow }} />
-      <Layer depth="back" speed={46}>{s.back}</Layer>
-      <Layer depth="mid" speed={34} reverse>{s.mid}</Layer>
-      <Layer depth="front" speed={26}>{s.front}</Layer>
+      <Motion s={s} />
       {art !== "none" && (
         <img className="cs-art" src={`${import.meta.env.BASE_URL}cat/${slug}.webp`} alt="" decoding="async"
           onLoad={() => setArt("ok")} onError={() => setArt("none")} />
       )}
       <i className="cs-shade" />
+    </div>
+  );
+}
+
+/** How a scene moves: sideways lanes, a tilted wall, a chat feed, an orbit, falling drops or a bobbing row. */
+function Motion({ s }: { s: Scene }) {
+  const m = s.motion ?? "drift";
+  if (m === "tilt") return (
+    <div className="cs-tilt">
+      <Layer depth="back" speed={40}>{s.back}</Layer>
+      <Layer depth="mid" speed={30} reverse>{s.mid}</Layer>
+      <Layer depth="front" speed={24}>{s.front}</Layer>
+    </div>
+  );
+  if (m === "chat") return (
+    <>
+      <div className="cs-fly">{s.back.slice(0, 4).map((c, i) => <span key={i} style={{ ["--i" as string]: i }}>{c}</span>)}</div>
+      <div className="cs-feed"><VTrack speed={20}>{interleave(s.mid, s.front)}</VTrack></div>
+    </>
+  );
+  if (m === "orbit") return (
+    <>
+      <Layer depth="back" speed={50}>{s.back}</Layer>
+      <div className="cs-orbit">
+        <Ring r={78} speed={26}>{s.mid}</Ring>
+        <Ring r={40} speed={18} reverse>{s.back.slice(0, 4)}</Ring>
+        <span className="cs-core" />
+      </div>
+      <Layer depth="front" speed={26}>{s.front}</Layer>
+    </>
+  );
+  if (m === "fall") return (
+    <>
+      <Layer depth="back" speed={46}>{s.back}</Layer>
+      <div className="cs-cols">
+        {[0, 1, 2, 3].map((c) => (
+          <div key={c} className="cs-col" style={{ ["--d" as string]: `${-c * 2.3}s` }}>
+            <VTrack speed={[9, 13, 10, 15][c]} down>{rotate(s.mid, c)}</VTrack>
+          </div>
+        ))}
+      </div>
+      <Layer depth="front" speed={26}>{s.front}</Layer>
+    </>
+  );
+  if (m === "bob") return (
+    <>
+      <Layer depth="back" speed={46}>{s.back}</Layer>
+      <div className="cs-bob">{s.mid.slice(0, 5).map((c, i) => <span key={i} style={{ ["--i" as string]: i }}>{c}</span>)}</div>
+      <Layer depth="front" speed={26}>{s.front}</Layer>
+    </>
+  );
+  return (
+    <>
+      <Layer depth="back" speed={46}>{s.back}</Layer>
+      <Layer depth="mid" speed={34} reverse>{s.mid}</Layer>
+      <Layer depth="front" speed={26}>{s.front}</Layer>
+    </>
+  );
+}
+const rotate = <T,>(a: T[], n: number) => [...a.slice(n % a.length), ...a.slice(0, n % a.length)];
+const interleave = (a: ReactNode[], b: ReactNode[]) => a.flatMap((x, i) => (b[i] ? [x, b[i]] : [x]));
+
+function VTrack({ children, speed, down }: { children: ReactNode[]; speed: number; down?: boolean }) {
+  return (
+    <div className={`cs-vtrack ${down ? "down" : ""}`} style={{ animationDuration: `${speed}s` }}>
+      {children.map((c, i) => <span className="cs-vcell" key={`a${i}`}>{c}</span>)}
+      {children.map((c, i) => <span className="cs-vcell" key={`b${i}`}>{c}</span>)}
+    </div>
+  );
+}
+function Ring({ children, r, speed, reverse }: { children: ReactNode[]; r: number; speed: number; reverse?: boolean }) {
+  return (
+    <div className={`cs-ring ${reverse ? "rev" : ""}`} style={{ animationDuration: `${speed}s` }}>
+      {children.map((c, i) => (
+        <span key={i} className="cs-rcell" style={{ transform: `rotate(${(360 / children.length) * i}deg) translateX(${r}px)` }}>{c}</span>
+      ))}
     </div>
   );
 }
@@ -136,12 +210,12 @@ function Rank({ name, c1, c2 }: { name: string; c1: string; c2: string }) {
 }
 
 // ------------------------------------------------------------ scenes
-type Scene = { bg: string; glow: string; back: ReactNode[]; mid: ReactNode[]; front: ReactNode[] };
+type Scene = { bg: string; glow: string; motion?: "drift" | "tilt" | "chat" | "orbit" | "fall" | "bob"; back: ReactNode[]; mid: ReactNode[]; front: ReactNode[] };
 const COVER = ["linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#7c2d12,#fb923c)", "linear-gradient(160deg,#14532d,#4ade80)", "linear-gradient(160deg,#4c1d95,#c084fc)", "linear-gradient(160deg,#7f1d1d,#f87171)", "linear-gradient(160deg,#0f766e,#5eead4)"];
 const RARITY: [string, string][] = [["Легендарный", "linear-gradient(160deg,#b45309,#fbbf24)"], ["Эпический", "linear-gradient(160deg,#6b21a8,#c084fc)"], ["Редкий", "linear-gradient(160deg,#1e40af,#60a5fa)"], ["Необычный", "linear-gradient(160deg,#166534,#4ade80)"]];
 
 const library = (bg: string, glow: string, titles: string[]): Scene => ({
-  bg, glow,
+  bg, glow, motion: "tilt",
   back: range(8).map((i) => <Icon key={i} d={pick([D.pad, D.trophy, D.star], i)} bg="rgba(255,255,255,.1)" size={30} />),
   mid: titles.map((t, i) => <Cover key={t} title={t} bg={pick(COVER, i)} />),
   front: [
@@ -154,7 +228,7 @@ const library = (bg: string, glow: string, titles: string[]): Scene => ({
 
 const SCENES: Record<string, Scene> = {
   telegram: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #0ea5e9 0%, #075985 45%, #06121f 100%)", glow: "#38bdf8",
+    bg: "radial-gradient(120% 90% at 80% 0%, #0ea5e9 0%, #075985 45%, #06121f 100%)", glow: "#38bdf8", motion: "chat",
     back: range(8).map((i) => <Icon key={i} d={D.plane} bg="rgba(255,255,255,.12)" size={pick([26, 34, 30], i)} />),
     mid: range(8).map((i) => <Bubble key={i} out={i % 2 === 1} w={pick([96, 128, 84, 112], i)} tick={i % 2 === 1} />),
     front: [
@@ -166,7 +240,7 @@ const SCENES: Record<string, Scene> = {
     ],
   },
   riot: {
-    bg: "radial-gradient(120% 90% at 85% 10%, #fb7185 0%, #be123c 40%, #1a0508 100%)", glow: "#ff4655",
+    bg: "radial-gradient(120% 90% at 85% 10%, #fb7185 0%, #be123c 40%, #1a0508 100%)", glow: "#ff4655", motion: "tilt",
     back: range(8).map((i) => <Icon key={i} d={pick([D.cross, D.sword, D.bolt], i)} bg="rgba(255,255,255,.14)" size={32} />),
     mid: [["Radiant", "#fde68a", "#f59e0b"], ["Immortal", "#fda4af", "#be123c"], ["Ascendant", "#6ee7b7", "#059669"], ["Diamond", "#c4b5fd", "#7c3aed"], ["Platinum", "#a5f3fc", "#0891b2"], ["Gold", "#fde047", "#ca8a04"]].map(([n, a, b]) => <Rank key={n} name={n} c1={a} c2={b} />),
     front: [
@@ -190,31 +264,31 @@ const SCENES: Record<string, Scene> = {
   socialclub: library("radial-gradient(120% 90% at 80% 0%, #eab308 0%, #422006 55%, #0d0702 100%)", "#facc15",
     ["GTA V", "GTA Online", "RDR 2", "Max Payne 3"]),
   fortnite: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #a855f7 0%, #4c1d95 50%, #0d0620 100%)", glow: "#c084fc",
+    bg: "radial-gradient(120% 90% at 80% 0%, #a855f7 0%, #4c1d95 50%, #0d0620 100%)", glow: "#c084fc", motion: "fall",
     back: range(8).map((i) => <Icon key={i} d={pick([D.bolt, D.storm], i)} bg="rgba(253,224,71,.16)" size={30} />),
     mid: range(8).map((i) => <Rarity key={i} name={RARITY[i % 4][0]} bg={RARITY[i % 4][1]} d={pick([D.star, D.gem, D.bolt, D.crown], i)} />),
     front: [<Chip key="a"><Icon d={D.gem} bg="#3b82f6" size={22} />V-Bucks 13 500</Chip>, <Chip key="b"><Icon d={D.star} bg="#a855f7" size={22} />Боевой пропуск</Chip>, <Chip key="c"><Icon d={D.crate} bg="#f59e0b" size={22} />120 скинов</Chip>, <Chip key="d">Уровень 210</Chip>],
   },
   mihoyo: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #fbbf24 0%, #92400e 50%, #140a02 100%)", glow: "#fde68a",
+    bg: "radial-gradient(120% 90% at 80% 0%, #fbbf24 0%, #92400e 50%, #140a02 100%)", glow: "#fde68a", motion: "orbit",
     back: range(10).map((i) => <Icon key={i} d={D.star} bg="rgba(255,255,255,.12)" size={26} />),
     mid: range(7).map((i) => <Orb key={i} c={pick(["#f87171", "#60a5fa", "#a3e635", "#c084fc", "#67e8f9", "#fbbf24", "#f0abfc"], i)} size={i % 2 ? 48 : 40} />),
     front: [<Chip key="a"><Icon d={D.star} bg="#f59e0b" size={22} />5★ ×12</Chip>, <Chip key="b">AR 60</Chip>, <Chip key="c">Star Rail · 70</Chip>, <Chip key="d">ZZZ · S-ранг</Chip>],
   },
   supercell: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #f59e0b 0%, #1d4ed8 45%, #050d24 100%)", glow: "#fde68a",
+    bg: "radial-gradient(120% 90% at 80% 0%, #f59e0b 0%, #1d4ed8 45%, #050d24 100%)", glow: "#fde68a", motion: "bob",
     back: range(8).map((i) => <Icon key={i} d={pick([D.gem, D.crown], i)} bg="rgba(255,255,255,.14)" size={30} />),
     mid: range(8).map((i) => <Icon key={i} d={pick([D.trophy, D.crown, D.gem, D.shield], i)} bg={pick(["linear-gradient(160deg,#f59e0b,#b45309)", "linear-gradient(160deg,#facc15,#a16207)", "linear-gradient(160deg,#c084fc,#7e22ce)", "linear-gradient(160deg,#60a5fa,#1d4ed8)"], i)} size={52} />),
     front: [<Chip key="a"><Icon d={D.trophy} bg="#f59e0b" size={22} />35 000</Chip>, <Chip key="b"><Icon d={D.crown} bg="#eab308" size={22} />Король 14</Chip>, <Chip key="c"><Icon d={D.gem} bg="#a855f7" size={22} />Гемы 2 400</Chip>, <Chip key="d">Ратуша 16</Chip>],
   },
   roblox: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #94a3b8 0%, #334155 50%, #0b1120 100%)", glow: "#e2e8f0",
+    bg: "radial-gradient(120% 90% at 80% 0%, #94a3b8 0%, #334155 50%, #0b1120 100%)", glow: "#e2e8f0", motion: "bob",
     back: range(8).map((i) => <Cube key={i} top="#94a3b8" side="#475569" />),
     mid: range(8).map((i) => <Cube key={i} top={pick(["#4ade80", "#f87171", "#60a5fa", "#facc15"], i)} side={pick(["#15803d", "#b91c1c", "#1d4ed8", "#a16207"], i)} />),
     front: [<Chip key="a"><Icon d={D.gem} bg="#16a34a" size={22} />Robux 4 500</Chip>, <Chip key="b"><Icon d={D.crown} bg="#eab308" size={22} />Лимитки</Chip>, <Chip key="c">Аккаунт 2014</Chip>, <Chip key="d">Premium</Chip>],
   },
   minecraft: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #4ade80 0%, #14532d 50%, #04110a 100%)", glow: "#86efac",
+    bg: "radial-gradient(120% 90% at 80% 0%, #4ade80 0%, #14532d 50%, #04110a 100%)", glow: "#86efac", motion: "bob",
     back: range(8).map((i) => <Cube key={i} top="#6b7280" side="#374151" />),
     mid: range(8).map((i) => pick([<Cube key={i} top="#4ade80" side="#7c4a1e" />, <Cube key={i} top="#67e8f9" side="#475569" />, <Cube key={i} top="#a16207" side="#713f12" />], i)),
     front: [<Chip key="a"><Icon d={D.pick} bg="#0891b2" size={22} />Java + Bedrock</Chip>, <Chip key="b">Лицензия</Chip>, <Chip key="c"><Icon d={D.shield} bg="#16a34a" size={22} />Смена ника</Chip>],
@@ -238,13 +312,13 @@ const SCENES: Record<string, Scene> = {
     front: [<Chip key="a">Edge of Darkness</Chip>, <Chip key="b">Рубли 30 млн</Chip>, <Chip key="c">Уровень 52</Chip>],
   },
   warface: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #f97316 0%, #44403c 50%, #0c0a09 100%)", glow: "#fdba74",
+    bg: "radial-gradient(120% 90% at 80% 0%, #f97316 0%, #44403c 50%, #0c0a09 100%)", glow: "#fdba74", motion: "tilt",
     back: range(8).map((i) => <Icon key={i} d={D.cross} bg="rgba(255,255,255,.12)" size={30} />),
     mid: range(8).map((i) => <Icon key={i} d={pick([D.cross, D.shield, D.ammo, D.medal], i)} bg={pick(["#9a3412", "#57534e", "#3f3f46", "#78350f"], i)} size={50} label={pick(["Штурмовик", "Медик", "Инженер", "Снайпер"], i)} />),
     front: [<Chip key="a">Донат-оружие</Chip>, <Chip key="b">Кредиты</Chip>, <Chip key="c">Ранг 90</Chip>],
   },
   discord: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #818cf8 0%, #3730a3 50%, #0b0a24 100%)", glow: "#a5b4fc",
+    bg: "radial-gradient(120% 90% at 80% 0%, #818cf8 0%, #3730a3 50%, #0b0a24 100%)", glow: "#a5b4fc", motion: "chat",
     back: range(8).map((i) => <Icon key={i} d={pick([D.chat, D.voice], i)} bg="rgba(255,255,255,.12)" size={30} />),
     mid: range(8).map((i) => <Bubble key={i} out={i % 2 === 1} w={pick([100, 124, 88], i)} />),
     front: [<Chip key="a"><Icon d={D.star} bg="#ec4899" size={22} />Nitro</Chip>, <Chip key="b"><Icon d={D.voice} bg="#22c55e" size={22} />Голосовой</Chip>, <Chip key="c"><Icon d={D.medal} bg="#6366f1" size={22} />Значки</Chip>],

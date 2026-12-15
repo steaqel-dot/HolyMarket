@@ -1025,3 +1025,47 @@ body::after {
 }
 @keyframes cs-art-drift { from { transform: scale(1.04) translateX(0); } to { transform: scale(1.12) translateX(-4%); } }
 @media (hover: hover) { .acc-card:hover .cs-art { filter: brightness(1.1) saturate(1.1); } }
+
+/* Scene motions besides sideways lanes. */
+.cs-tilt { position: absolute; inset: -40px -70px; transform: perspective(620px) rotateX(16deg) rotateZ(-12deg); transform-origin: 55% 40%; }
+.cs-tilt .cs-layer.back { top: 30px; }
+.cs-tilt .cs-layer.mid { top: 70px; }
+.cs-tilt .cs-layer.front { top: 132px; }
+.cs-vtrack { display: flex; flex-direction: column; will-change: transform; }
+.cs-vcell { display: flex; padding-bottom: 8px; }
+.cs-feed {
+  position: absolute; z-index: 1; right: 12px; top: 0; bottom: 46px; width: 62%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 72%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 72%, transparent);
+}
+.cs-feed .cs-vcell:nth-child(odd) { justify-content: flex-start; }
+.cs-feed .cs-vcell:nth-child(even) { justify-content: flex-end; }
+.cs-fly span { position: absolute; left: -40px; top: 70%; opacity: 0.6; }
+.cs-orbit { position: absolute; left: 68%; top: 62px; width: 0; height: 0; }
+.cs-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.cs-rcell { position: absolute; left: 0; top: 0; }
+.cs-rcell > * { transform: translate(-50%, -50%); }
+.cs-core { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: radial-gradient(circle, #fff, rgba(255, 255, 255, 0) 70%); opacity: 0.7; }
+.cs-cols { position: absolute; left: 0; right: 0; top: 0; height: 118px; display: flex; justify-content: space-around; padding: 0 6px;
+  -webkit-mask-image: linear-gradient(transparent, #000 20%, #000 75%, transparent); mask-image: linear-gradient(transparent, #000 20%, #000 75%, transparent); }
+.cs-col { overflow: hidden; height: 100%; }
+.cs-col:nth-child(even) { opacity: 0.7; transform: scale(0.82); }
+.cs-bob { position: absolute; left: 0; right: 0; top: 30px; display: flex; justify-content: center; align-items: flex-end; gap: 12px; }
+.cs-bob > span:nth-child(even) { transform: scale(0.82); }
+@media (prefers-reduced-motion: no-preference) {
+  .cs-vtrack { animation: cs-up 20s linear infinite; }
+  .cs-vtrack.down { animation-name: cs-down; animation-delay: var(--d, 0s); }
+  .cs-col .cs-vtrack { animation-delay: var(--d, 0s); }
+  .cs-fly span { animation: cs-fly 7s linear infinite; animation-delay: calc(var(--i) * -1.75s); }
+  .cs-ring { animation: cs-spin 26s linear infinite; }
+  .cs-ring.rev { animation-direction: reverse; }
+  .cs-ring .cs-rcell > * { animation: cs-spin 26s linear infinite reverse; }
+  .cs-ring.rev .cs-rcell > * { animation-direction: normal; }
+  .cs-core { animation: cs-breathe 3s ease-in-out infinite alternate; }
+  .cs-bob > span { animation: cs-bob 2.4s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.5s); }
+  .acc-card:not(.run) .cs * { animation-play-state: paused !important; }
+}
+@keyframes cs-up { to { transform: translate3d(0, -50%, 0); } }
+@keyframes cs-down { from { transform: translate3d(0, -50%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@keyframes cs-fly { from { transform: translate(0, 0) rotate(-8deg); } to { transform: translate(560px, -190px) rotate(-8deg); } }
+@keyframes cs-bob { from { transform: translateY(8px) rotate(-5deg); } to { transform: translateY(-8px) rotate(5deg); } }
