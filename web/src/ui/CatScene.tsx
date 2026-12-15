@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { categoryBg } from "../categoryBg";
 
 /**
  * Living backdrop for a category card in "Аккаунты". The card shows the
@@ -10,6 +11,18 @@ import { useState, type ReactNode } from "react";
 export function CatScene({ slug }: { slug: string }) {
   const s = SCENES[slug] ?? fallback(slug);
   const [art, setArt] = useState<"wait" | "ok" | "none">("wait");
+  const full = categoryBg(slug);
+  const [fullOk, setFullOk] = useState(true);
+  if (full && fullOk) {
+    // Full-bleed owner background with a slow drift instead of the drawn scene.
+    return (
+      <div className="cs has-full" aria-hidden="true" style={{ background: s.bg }}>
+        <img className="cs-full" src={full.src} style={{ objectPosition: full.pos }} alt="" decoding="async" onError={() => setFullOk(false)} />
+        <i className="cs-glow" style={{ background: s.glow }} />
+        <i className="cs-shade" />
+      </div>
+    );
+  }
   return (
     <div className={`cs ${art === "ok" ? "has-art" : ""}`} aria-hidden="true" style={{ background: s.bg }}>
       <i className="cs-glow" style={{ background: s.glow }} />
