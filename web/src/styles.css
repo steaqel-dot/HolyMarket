@@ -934,3 +934,81 @@ body::after {
   position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; font-style: normal; font-size: 9.5px; font-weight: 700; color: #fff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* ---------- "Аккаунты": living category cards */
+.acc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 6px; padding-bottom: 24px; }
+@media (min-width: 640px) { .acc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 980px) { .acc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.acc-card {
+  position: relative; overflow: hidden; height: 196px; border-radius: 24px; text-align: left; color: #fff; isolation: isolate;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: transform 0.35s cubic-bezier(0.34, 1.6, 0.5, 1), box-shadow 0.35s;
+}
+.acc-card.wide { grid-column: 1 / -1; height: 214px; }
+.acc-card.sk { background: var(--surface); }
+.acc-card:active { transform: scale(0.97); transition-duration: 0.12s; }
+@media (hover: hover) {
+  .acc-card:hover { transform: translateY(-3px) scale(1.015); box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+  .acc-card:hover .cs-glow { opacity: 0.75; }
+}
+.acc-text { position: absolute; z-index: 3; left: 14px; right: 40px; bottom: 13px; display: grid; gap: 2px; }
+.acc-text b { font-size: 18px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); }
+.acc-card.wide .acc-text b { font-size: 24px; }
+.acc-text span { font-size: 11.5px; color: rgba(255, 255, 255, 0.75); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.acc-go {
+  position: absolute; z-index: 3; right: 11px; bottom: 13px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 14px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.cs { position: absolute; inset: 0; overflow: hidden; contain: paint; }
+.cs-glow { position: absolute; width: 70%; height: 70%; right: -15%; top: -20%; border-radius: 50%; filter: blur(40px); opacity: 0.45; transition: opacity 0.4s; }
+.cs-shade { position: absolute; inset: 0; z-index: 2; background: linear-gradient(180deg, rgba(5, 7, 12, 0) 34%, rgba(5, 7, 12, 0.62) 62%, rgba(5, 7, 12, 0.92) 82%); }
+.cs-layer { position: absolute; left: 0; right: 0; }
+.cs-layer.back { top: 4px; opacity: 0.4; filter: blur(1.4px); transform: scale(0.88); }
+.cs-layer.mid { top: 34px; opacity: 0.8; transform: scale(0.94); }
+.cs-layer.front { top: 82px; opacity: 0.95; }
+.acc-card.wide .cs-layer.front { top: 90px; }
+.cs-track { display: flex; align-items: center; width: max-content; will-change: transform; }
+.cs-cell { flex: none; margin-right: 10px; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .cs-track { animation: cv-move 34s linear infinite; animation-play-state: paused; }
+  .acc-card.run .cs-track { animation-play-state: running; }
+  .cs-track.rev { animation-direction: reverse; }
+  .acc-card.run .cs-glow { animation: cs-breathe 6s ease-in-out infinite alternate; }
+}
+@keyframes cs-breathe { to { transform: scale(1.18) translate(-8%, 6%); } }
+
+.p-ava { position: relative; display: block; border-radius: 50%; }
+.p-ava img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.p-ava i { position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px #0b1220; }
+.p-handle {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 999px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.p-handle img { width: 28px; height: 28px; border-radius: 50%; }
+.p-handle span { display: grid; line-height: 1.15; }
+.p-handle b { font-size: 12px; font-weight: 700; }
+.p-handle em { font-style: normal; font-size: 10px; opacity: 0.72; }
+.p-cover {
+  position: relative; display: block; width: 58px; height: 78px; border-radius: 10px; overflow: hidden;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.p-cover b { position: absolute; left: 6px; right: 6px; bottom: 6px; font-size: 10.5px; font-weight: 800; line-height: 1.1; }
+.p-cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.25), transparent 40%); }
+.p-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px 0 4px; border-radius: 999px; white-space: nowrap;
+  font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.p-chip:not(:has(.p-icon)) { padding-left: 11px; }
+.p-icon { position: relative; display: grid; place-items: center; border-radius: 30%; flex: none; }
+.p-icon svg { width: 56%; height: 56%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.p-icon em { position: absolute; left: -6px; right: -6px; bottom: -15px; text-align: center; font-style: normal; font-size: 9.5px; font-weight: 700; }
+.p-rank { display: grid; justify-items: center; gap: 2px; width: 58px; }
+.p-rank svg { width: 46px; height: 46px; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35)); }
+.p-rank em { font-style: normal; font-size: 10px; font-weight: 700; }
+.p-skin { position: relative; display: grid; place-items: center; width: 62px; height: 76px; border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.p-skin img { width: 54px; height: 54px; margin-top: -12px; }
+.p-skin em { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-style: normal; font-size: 9px; font-weight: 800; }
+.p-blocky { display: block; width: 34px; height: 54px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35)); }
+.p-cube { display: block; width: 40px; height: 44px; }
+.p-tank { display: block; width: 86px; height: 43px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4)); }

@@ -3,6 +3,7 @@ import { api, ApiError, type Me, type Meta } from "./api";
 import { startRates, useMoney } from "./money";
 import { inTelegram } from "./tg";
 import { Notice, Rows, ToastHost, useBackButton } from "./ui/kit";
+import { Accounts } from "./screens/Accounts";
 import { Catalog } from "./screens/Catalog";
 import { Home } from "./screens/Home";
 import { ItemScreen } from "./screens/Item";
@@ -21,6 +22,7 @@ const TopUp = lazy(() => import("./screens/TopUp"));
 
 export type Route =
   | { name: "home" }
+  | { name: "accounts" }
   | { name: "catalog"; cat: string; q?: string }
   | { name: "search" }
   | { name: "profile" }
@@ -147,6 +149,7 @@ export function App() {
 function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
   switch (r.name) {
     case "home": return <Home nav={nav} active={active} />;
+    case "accounts": return <Accounts nav={nav} />;
     case "catalog": return <Catalog nav={nav} active={active} initial={r.cat} initialQ={r.q} />;
     case "search": return <SearchScreen nav={nav} active={active} />;
     case "profile": return <Profile nav={nav} active={active} />;
