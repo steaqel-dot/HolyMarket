@@ -35,7 +35,7 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f2f3f8;
+  --bg: #ffffff;
   --bg-2: rgba(255, 255, 255, 0.7);
   --surface: rgba(255, 255, 255, 0.72);
   --surface-2: rgba(255, 255, 255, 0.95);
