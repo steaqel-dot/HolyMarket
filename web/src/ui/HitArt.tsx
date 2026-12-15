@@ -13,26 +13,32 @@ import { money } from "../money";
 export function HitArt({ slug, mark, items }: { slug: string; mark: string; items: ListItem[] | null }) {
   const t = THEMES[slug] ?? generic(mark);
   const lots = (items ?? []).slice(0, 10);
+  const tags = t.tags.map((x) => <span key={x} className="cv-tag"><i style={{ background: t.dot }} />{x}</span>);
+  const lotChips = lots.length
+    ? lots.map((it) => <LotChip key={it.id} it={it} />)
+    : t.tags.map((x, i) => <span key={x} className="cv-lot ghost"><span className="cv-thumb" style={{ background: t.tile(i).bg }}>{t.tile(i).body}</span><span className="cv-lt"><b>{x}</b><span>{mark}</span></span></span>);
+  const tiles = Array.from({ length: 8 }, (_, i) => {
+    const x = t.tile(i);
+    return <span key={i} className="cv-tile" style={{ background: x.bg }}>{x.body}{x.label && <em>{x.label}</em>}</span>;
+  });
+  const [photoOk, setPhotoOk] = useState(true);
+  const photo = PHOTOS.has(slug) && photoOk ? `${import.meta.env.BASE_URL}hit/${slug}.webp` : null;
   return (
-    <div className="cv" aria-hidden="true" style={{ background: t.bg ?? gradientOf(slug, mark) }}>
-      <Row speed={46} cls="cv-tags">
-        {t.tags.map((x) => <span key={x} className="cv-tag"><i style={{ background: t.dot }} />{x}</span>)}
-      </Row>
-      <Row speed={36} reverse cls="cv-lots">
-        {lots.length
-          ? lots.map((it) => <LotChip key={it.id} it={it} />)
-          : t.tags.map((x, i) => <span key={x} className="cv-lot ghost"><span className="cv-thumb" style={{ background: t.tile(i).bg }}>{t.tile(i).body}</span><span className="cv-lt"><b>{x}</b><span>{mark}</span></span></span>)}
-      </Row>
-      <Row speed={54} cls="cv-tiles">
-        {Array.from({ length: 8 }, (_, i) => {
-          const x = t.tile(i);
-          return <span key={i} className="cv-tile" style={{ background: x.bg }}>{x.body}{x.label && <em>{x.label}</em>}</span>;
-        })}
-      </Row>
+    <div className={`cv ${photo ? "has-photo" : ""}`} aria-hidden="true" style={{ background: t.bg ?? gradientOf(slug, mark) }}>
+      {photo && <img className="cv-photo" src={photo} alt="" onError={() => setPhotoOk(false)} />}
+      <div className="cv-wall">
+        <Row speed={34} cls="cv-tiles">{tiles}</Row>
+        <Row speed={42} reverse cls="cv-lots">{lotChips}</Row>
+        <Row speed={30} cls="cv-tags">{tags}</Row>
+        <Row speed={48} reverse cls="cv-lots">{[...lotChips.slice(2), ...lotChips.slice(0, 2)]}</Row>
+      </div>
       <div className="cv-shade" />
     </div>
   );
 }
+
+/** Platforms that have a backdrop photo in public/hit/<slug>.webp. */
+const PHOTOS = new Set<string>(["telegram"]);
 
 function Row({ children, speed, reverse, cls }: { children: ReactNode[]; speed: number; reverse?: boolean; cls: string }) {
   // Repeat short sets so one half is always wider than the card.

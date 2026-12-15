@@ -875,12 +875,17 @@ body::after {
 
 /* ---------- hit card: marketplace conveyor */
 .cv { position: absolute; inset: 0; overflow: hidden; contain: paint; }
-.cv-row { position: absolute; left: 0; right: 0; overflow: hidden; }
+.cv-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+.cv-wall {
+  position: absolute; inset: -70px -90px; display: grid; align-content: center; gap: 10px;
+  transform: perspective(720px) rotateX(18deg) rotateZ(-14deg); transform-origin: 60% 45%;
+}
+.cv-row { position: relative; }
 .cv-track { display: flex; width: max-content; will-change: transform; }
 .cv-cell { flex: none; margin-right: 10px; display: block; }
-.cv-tags { top: 130px; opacity: 0.6; }
-.cv-lots { top: 168px; opacity: 0.85; }
-.cv-tiles { top: 14px; opacity: 0.3; filter: blur(1.2px); }
+.cv-tiles { opacity: 0.7; }
+.cv-lots { opacity: 0.85; }
+.cv-tags { opacity: 0.75; }
 .cv-tag {
   display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: 999px;
   font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap;
@@ -908,8 +913,8 @@ body::after {
 .cv-shade {
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(5, 8, 14, 0.5) 0%, rgba(5, 8, 14, 0.3) 38%, rgba(5, 8, 14, 0) 52%, rgba(5, 8, 14, 0.35) 100%),
-    linear-gradient(90deg, rgba(5, 8, 14, 0.28), transparent 45%);
+    linear-gradient(180deg, rgba(5, 8, 14, 0.62) 0%, rgba(5, 8, 14, 0.25) 42%, rgba(5, 8, 14, 0.05) 60%, rgba(5, 8, 14, 0.5) 100%),
+    radial-gradient(80% 70% at 70% 60%, transparent 40%, rgba(5, 8, 14, 0.5));
 }
 .hit-layer.out { animation: hm-out 0.7s var(--ease) both; }
 @keyframes hm-out { to { opacity: 0; } }
@@ -919,3 +924,4 @@ body::after {
 }
 @keyframes cv-move { to { transform: translate3d(-50%, 0, 0); } }
 .hit.live { min-height: 304px; }
+.cv.has-photo .cv-wall { opacity: 0.62; }
