@@ -4,16 +4,21 @@ import type { Nav } from "../App";
 import { catThumb } from "../categoryBg";
 import { api } from "../api";
 import { rentMeta, type RentItem, type RentMeta } from "../rent";
-import { smmMeta } from "../smm";
+import { SMM_COLOR, SMM_GLYPH, SMM_PLATFORMS, SMM_TITLE, smmMeta, type SmmPlatform } from "../smm";
 import { haptic } from "../tg";
 
 export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
   const [rent, setRent] = useState<RentMeta | null>(null);
   const [smmOn, setSmmOn] = useState(false);
+  const [smmPlats, setSmmPlats] = useState<SmmPlatform[]>(SMM_PLATFORMS);
   useEffect(() => {
     if (!active) return;
     rentMeta().then(setRent).catch(() => {});
-    smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {});
+    smmMeta().then((m) => {
+      setSmmOn(m.enabled || !!nav.me?.isAdmin);
+      const live = SMM_PLATFORMS.filter((p) => (m.platforms.find((x) => x.id === p)?.count ?? 0) > 0);
+      if (live.length >= 6) setSmmPlats(live);
+    }).catch(() => {});
   }, [active, nav.me?.isAdmin]);
 
   const [gifts, setGifts] = useState<string[]>([]);
@@ -83,9 +88,16 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
           <span className="hub-go" aria-hidden="true">›</span>
         </button>
 
-        <button className="hub-card smm" disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
+        <button className="hub-card smm has-lanes" disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
           <div className="hub-art" aria-hidden="true">
-            <span className="hub-float f0">❤️</span><span className="hub-float f1">👁</span><span className="hub-float f2">👥</span><span className="hub-float f3">🔥</span>
+            <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{smmLanes(smmPlats).map((lane, li) => (
+              <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[44, 56, 38, 62, 50][li]}s` }}>
+                {[...lane, ...lane, ...lane].map((p, i) => (
+                  <span key={i} className="hub-soc" style={{ background: `linear-gradient(135deg, ${SMM_COLOR[p][0]}, ${SMM_COLOR[p][1]})` }}>
+                    <i aria-hidden="true">{SMM_GLYPH[p]}</i><b>{SMM_TITLE[p]}</b>
+                  </span>
+                ))}
+              </div></div>))}</div></div>
           </div>
           <div className="hub-txt">
             <b>Накрутка</b>
@@ -96,4 +108,13 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
       </div>
     </div>
   );
+}
+
+/** Five lanes of network tiles, each starting at a different network. */
+function smmLanes(list: SmmPlatform[]): SmmPlatform[][] {
+  return Array.from({ length: 5 }, (_, li) => {
+    const k = (li * 4) % list.length;
+    const l = [...list.slice(k), ...list.slice(0, k)];
+    return li % 2 ? l.reverse() : l;
+  });
 }

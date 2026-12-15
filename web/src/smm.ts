@@ -1,14 +1,52 @@
 // «Накрутка»: types shared by the buyer screen, purchases and the admin.
 import { api } from "./api";
 
-export type SmmPlatform = "telegram" | "instagram" | "tiktok" | "youtube";
-export const SMM_PLATFORMS: SmmPlatform[] = ["telegram", "instagram", "tiktok", "youtube"];
-export const SMM_TITLE: Record<SmmPlatform, string> = { telegram: "Telegram", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
+export type SmmPlatform =
+  | "telegram" | "instagram" | "tiktok" | "youtube" | "facebook" | "x" | "threads" | "vk" | "max" | "whatsapp"
+  | "twitch" | "kick" | "spotify" | "soundcloud" | "rutube" | "linkedin" | "reddit" | "pinterest" | "web";
+export const SMM_PLATFORMS: SmmPlatform[] = [
+  "telegram", "instagram", "tiktok", "youtube", "facebook", "x", "threads", "vk", "max", "whatsapp",
+  "twitch", "kick", "spotify", "soundcloud", "rutube", "linkedin", "reddit", "pinterest", "web",
+];
+export const SMM_TITLE: Record<SmmPlatform, string> = {
+  telegram: "Telegram", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook", x: "X (Twitter)",
+  threads: "Threads", vk: "ВКонтакте", max: "MAX", whatsapp: "WhatsApp", twitch: "Twitch", kick: "Kick",
+  spotify: "Spotify", soundcloud: "SoundCloud", rutube: "Rutube", linkedin: "LinkedIn", reddit: "Reddit",
+  pinterest: "Pinterest", web: "Сайты",
+};
+/** Own glyphs (no brand logos) and tile colours per platform. */
+export const SMM_GLYPH: Record<SmmPlatform, string> = {
+  telegram: "✈", instagram: "◎", tiktok: "♪", youtube: "▶", facebook: "f", x: "𝕏", threads: "@", vk: "в", max: "M",
+  whatsapp: "✆", twitch: "◩", kick: "K", spotify: "≋", soundcloud: "☁", rutube: "R", linkedin: "in", reddit: "◉",
+  pinterest: "P", web: "🌐",
+};
+export const SMM_COLOR: Record<SmmPlatform, [string, string]> = {
+  telegram: ["#3aa9f5", "#1d7fd8"], instagram: ["#f7a541", "#d62f8a"], tiktok: ["#22d3ee", "#f43f5e"], youtube: ["#ff5a4e", "#c4121a"],
+  facebook: ["#4f8cff", "#1b4fd1"], x: ["#5b5b66", "#18181c"], threads: ["#6b6b74", "#202024"], vk: ["#4a90f0", "#2560c9"],
+  max: ["#8b7bff", "#4b33e0"], whatsapp: ["#3ddc84", "#139c55"], twitch: ["#a970ff", "#6b2fd6"], kick: ["#6cf04a", "#2fae14"],
+  spotify: ["#40e07a", "#14a045"], soundcloud: ["#ff9a3c", "#ff5500"], rutube: ["#3d5bff", "#101a5c"], linkedin: ["#3b9ae6", "#0a5fae"],
+  reddit: ["#ff7a3d", "#e04400"], pinterest: ["#f0475b", "#b3102a"], web: ["#7dd3fc", "#2563eb"],
+};
 export const SMM_HINT: Record<SmmPlatform, string> = {
   telegram: "https://t.me/канал или @канал",
   instagram: "https://instagram.com/профиль или ссылка на пост",
   tiktok: "https://tiktok.com/@профиль или ссылка на видео",
   youtube: "https://youtube.com/@канал или ссылка на видео",
+  facebook: "https://facebook.com/страница или ссылка на пост",
+  x: "https://x.com/профиль или ссылка на пост",
+  threads: "https://threads.net/@профиль или ссылка на пост",
+  vk: "https://vk.com/сообщество или ссылка на пост",
+  max: "https://max.ru/канал",
+  whatsapp: "https://whatsapp.com/channel/… — ссылка на канал",
+  twitch: "https://twitch.tv/канал",
+  kick: "https://kick.com/канал",
+  spotify: "https://open.spotify.com/… — трек, альбом или артист",
+  soundcloud: "https://soundcloud.com/артист/трек",
+  rutube: "https://rutube.ru/channel/… или ссылка на видео",
+  linkedin: "https://linkedin.com/in/профиль или ссылка на пост",
+  reddit: "https://reddit.com/r/…/comments/… — ссылка на пост",
+  pinterest: "https://pinterest.com/профиль или ссылка на пин",
+  web: "https://ваш-сайт.ru",
 };
 
 export interface SmmMeta { enabled: boolean; platforms: { id: SmmPlatform; title: string; count: number }[] }
@@ -234,7 +272,14 @@ export function smmCards(list: SmmService[]): SmmCard[] {
 
 /** Where the buyer finds the link for this kind of service. */
 export function smmLinkHint(kind: SmmKind, p: SmmPlatform): string {
-  const post = { telegram: "https://t.me/канал/123 — ссылка на пост", instagram: "https://instagram.com/p/… — ссылка на пост", tiktok: "https://tiktok.com/@профиль/video/… — ссылка на видео", youtube: "https://youtube.com/watch?v=… — ссылка на видео" }[p];
+  const POST: Partial<Record<SmmPlatform, string>> = {
+    telegram: "https://t.me/канал/123 — ссылка на пост", instagram: "https://instagram.com/p/… — ссылка на пост",
+    tiktok: "https://tiktok.com/@профиль/video/… — ссылка на видео", youtube: "https://youtube.com/watch?v=… — ссылка на видео",
+    facebook: "https://facebook.com/… — ссылка на пост", x: "https://x.com/…/status/… — ссылка на пост",
+    threads: "https://threads.net/@…/post/… — ссылка на пост", vk: "https://vk.com/wall… — ссылка на пост",
+    rutube: "https://rutube.ru/video/… — ссылка на видео", linkedin: "https://linkedin.com/posts/… — ссылка на пост",
+  };
+  const post = POST[p] ?? SMM_HINT[p];
   if (kind === "views" || kind === "likes" || kind === "reactions" || kind === "comments" || kind === "shares" || kind === "votes" || kind === "live") return post;
   if (kind === "bot") return "https://t.me/ваш_бот или ссылка с рефкодом";
   return SMM_HINT[p];

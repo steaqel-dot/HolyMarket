@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
 import { money } from "../money";
-import { fmtQty, SMM_KIND, SMM_KIND_ORDER, SMM_PLATFORMS, SMM_TITLE, smmCards, smmLinkHint, smmMeta, smmPrice, type SmmCard, type SmmKind, type SmmMeta, type SmmOrder, type SmmPlatform, type SmmService } from "../smm";
+import { fmtQty, SMM_KIND, SMM_KIND_ORDER, SMM_COLOR, SMM_GLYPH, SMM_PLATFORMS, SMM_TITLE, smmCards, smmLinkHint, smmMeta, smmPrice, type SmmCard, type SmmKind, type SmmMeta, type SmmOrder, type SmmPlatform, type SmmService } from "../smm";
 import { haptic } from "../tg";
 import { Notice, Rows, Sheet, toast } from "../ui/kit";
 
@@ -68,6 +68,8 @@ export function SmmScreen({ nav, initial }: { nav: Nav; initial?: SmmPlatform })
   const toggle = (k: keyof typeof flt) => { haptic("select"); setFlt((f) => ({ ...f, [k]: !f[k] })); };
 
   const off = meta && !meta.enabled && !nav.me?.isAdmin;
+  // Core four always; the rest once the catalogue has something to sell there.
+  const plats = SMM_PLATFORMS.filter((p, i) => i < 4 || p === platform || (meta?.platforms.find((x) => x.id === p)?.count ?? 0) > 0);
   const searching = q.trim().length > 0;
 
   return (
@@ -79,9 +81,9 @@ export function SmmScreen({ nav, initial }: { nav: Nav; initial?: SmmPlatform })
       {off ? <Notice title="Раздел временно недоступен" text="Загляните чуть позже." /> : (
         <>
           <div className="smm-plat band" role="tablist">
-            {SMM_PLATFORMS.map((p) => (
+            {plats.map((p) => (
               <button key={p} role="tab" aria-selected={p === platform} className={`smm-plat-b ${p}${p === platform ? " on" : ""}`} onClick={() => pickPlatform(p)}>
-                <span className={`smm-plat-ic ${p}`} aria-hidden="true">{PLAT_GLYPH[p]}</span>
+                <span className="smm-plat-ic" style={{ background: `linear-gradient(135deg, ${SMM_COLOR[p][0]}, ${SMM_COLOR[p][1]})` }} aria-hidden="true">{SMM_GLYPH[p]}</span>
                 <span>{SMM_TITLE[p]}</span>
               </button>
             ))}
@@ -167,7 +169,6 @@ export function SmmScreen({ nav, initial }: { nav: Nav; initial?: SmmPlatform })
   );
 }
 
-const PLAT_GLYPH: Record<SmmPlatform, string> = { telegram: "✈", instagram: "◎", tiktok: "♪", youtube: "▶" };
 const plural = (n: number, one: string, few: string, many: string) => {
   const m10 = n % 10, m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
