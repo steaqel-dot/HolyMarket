@@ -5,10 +5,11 @@ import { dateTime } from "../format";
 import { usd } from "../money";
 import { Copy, Notice, Rows, Sheet, toast } from "../ui/kit";
 import { confirmDialog, openLink } from "../tg";
+import { SmsAdmin } from "./AdminSms";
 
-type Tab = "overview" | "lzt" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
+type Tab = "overview" | "lzt" | "sms" | "orders" | "payments" | "errors" | "pricing" | "hidden" | "users";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
+  { id: "overview", label: "Обзор" }, { id: "lzt", label: "Баланс LZT" }, { id: "sms", label: "SMS4You" }, { id: "orders", label: "Заказы" }, { id: "payments", label: "Платежи" }, { id: "errors", label: "Ошибки API" },
   { id: "pricing", label: "Наценка" }, { id: "hidden", label: "Скрытые" }, { id: "users", label: "Пользователи" },
 ];
 const STATUSES: Record<string, string> = {
@@ -26,6 +27,7 @@ export function Admin({ nav }: { nav: Nav }) {
       </div>
       {tab === "overview" && <Overview />}
       {tab === "lzt" && <LztBalance />}
+      {tab === "sms" && <SmsAdmin />}
       {tab === "orders" && <OrdersAdmin />}
       {tab === "payments" && <Payments />}
       {tab === "errors" && <Errors />}
@@ -36,7 +38,7 @@ export function Admin({ nav }: { nav: Nav }) {
   );
 }
 
-function useLoad<T>(path: string | null) {
+export function useLoad<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const reload = useCallback(async () => {
@@ -581,7 +583,7 @@ function PaymentSheet({ p, onClose }: { p: ChainPayment | null; onClose: () => v
   );
 }
 
-function Pager({ page, hasNext, setPage }: { page: number; hasNext: boolean; setPage: (p: number) => void }) {
+export function Pager({ page, hasNext, setPage }: { page: number; hasNext: boolean; setPage: (p: number) => void }) {
   if (page === 1 && !hasNext) return null;
   return (
     <div className="pager band">

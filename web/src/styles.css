@@ -403,3 +403,11 @@ pre.body { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(
 }
 .page-head h1 { font-size: 24px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 800; }
 .page-head p { margin-top: 3px; }
+
+/* SMS4You admin */
+.linklike { background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.row-actions.tight { margin-top: 0; flex-wrap: nowrap; }
+.row-actions.tight .btn { flex: 0 0 auto; }
+.sms-big { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.sms-big.code span { color: var(--accent); font-size: 28px; letter-spacing: 0.12em; }
+.sms-msg { border-top: 1px solid var(--line); padding-top: 6px; }

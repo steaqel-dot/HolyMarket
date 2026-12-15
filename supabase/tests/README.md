@@ -15,6 +15,15 @@
   tonapi: ton_proof (real Ed25519 signature, wrong domain/payload/key),
   USD₮ and TON invoices and transfer payloads, fake jettons, in-progress
   events, rescans, unmatched payments and manual credit.
+* `sms_atomicity.sh` — SMS4You money functions: test orders never touch
+  buyer balances, retail refused while sales are off, same key ×20, parallel
+  cancel refunded once, completed never refunded, disabled service/country,
+  webhook delivery de-duplication, ledger = balance.
+* `sms_flow.test.ts` — the real `api` function with a local stand-in for the
+  SMS4You API: admin-only routes, catalog sync keeps disabled flags, live price
+  check, one activation for parallel requests, webhook signature and
+  de-duplication, retry-sms / complete / cancel-too-early, supplier refusal,
+  lost response recovered without a second purchase, token never logged.
 * `pricing.test.ts` — markup and price-filter translation.
 * `source_scrub.test.ts` — the source marketplace is not named to buyers.
 

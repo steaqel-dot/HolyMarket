@@ -69,6 +69,40 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
 
 Адрес кошелька магазина, лимиты пополнения и порог уведомлений задаются в «Админ → Платежи».
 
+### SMS4You (виртуальные номера) — тестовый режим
+
+Интеграция с [SMS4You API](https://docs.sms4you.org/) (`https://api.sms4you.org/api/v1`) только через
+сервер (`lib/sms4you.ts` — клиент, `lib/sms.ts` — логика), токен — секрет `SMS4YOU_API_TOKEN`.
+
+* **Методы:** `GET /me`, `GET /countries`, `GET /services?type=sms`, `GET /prices?service_id=`,
+  `POST /activations`, `GET /activations`, `GET /activations/{id}`, `GET /activations/{id}/messages`,
+  `POST /activations/{id}/cancel | complete | retry-sms`.
+* **Webhook:** `POST /functions/v1/api/webhooks/sms4you`. Подпись `X-Sms4you-Signature`
+  (HMAC-SHA256 тела секретом `SMS4YOU_WEBHOOK_SECRET`) проверяется до разбора; `X-Sms4you-Delivery`
+  записывается в `sms_webhook_deliveries`, повтор той же доставки не обрабатывается второй раз.
+  Обрабатываются `activation.sms.received` и `activation.status.changed`; остальные события и
+  чужие активации подтверждаются 2xx и пропускаются. Если webhook не настроен, cron раз в минуту
+  опрашивает активные заказы.
+* **Таблицы:** `sms_providers`, `sms_countries`, `sms_services` (флаг `disabled`), `sms_orders`
+  (ID активации, номер, статусы, себестоимость `cost_usd` и розница `price_usd`), `sms_messages`,
+  `sms_order_events`, `sms_webhook_deliveries`, `sms_api_errors`. Деньги — функции `hm_sms_*`
+  в одной транзакции с журналом `balance_transactions` (виды `sms_purchase`, `sms_refund`).
+* **Продажи покупателям выключены** (`app_settings.sms.config.sales_enabled = false`, проверяется
+  в БД). Маршрута для покупателей нет; номера покупаются только из админки («SMS4You» → «Каталог
+  и цены» → «Тест») с баланса SMS4You, балансы покупателей не трогаются.
+* **Перед покупкой** сервер заново берёт цену из `GET /prices` и отказывает, если она выросла.
+  Повтор запроса с тем же ключом не покупает второй номер. Если ответ на `POST /activations`
+  потерян, заказ остаётся «Покупка номера», и сверка находит активацию в `GET /activations`.
+* **Условия SMS4You.** Пользовательское соглашение разрешает использование «for your own personal
+  use» и запрещает «Sell, rent or sub-license material from SMS4You». Перепродажа возможна только
+  по партнёрской программе (sms4you.org/partners, «Resellers and platforms…»): до включения продаж
+  нужно письменное согласие SMS4You. Запрещены банковские сервисы, Webmoney, платные подписки и
+  незаконное использование.
+* **Не реализовано:** автоматическое пополнение баланса SMS4You. Схема ответа `GET
+  /activations/{id}/messages` в документации не описана (`data: string`), поэтому разбор
+  допускает несколько форм; основным источником SMS остаётся webhook. Лимит запросов в
+  документации не указан, сервер ограничивает себя `SMS4YOU_RATE_LIMIT` (по умолчанию 60/мин).
+
 ### Используемые методы LZT.Market API
 
 Сверено с официальной OpenAPI‑схемой Market API v1.1.85.
@@ -130,6 +164,8 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
    | `CRON_SECRET` | необязательно: по умолчанию секрет генерируется в Vault миграцией |
    | `ALLOWED_ORIGINS` | необязательно: домен Mini App вместо `*` |
    | `TONAPI_KEY` | рекомендуется: ключ tonapi.io (tonconsole.com), без него действуют жёсткие лимиты |
+   | `SMS4YOU_API_TOKEN` | токен SMS4You (личный кабинет → API tokens) |
+   | `SMS4YOU_WEBHOOK_SECRET` | секрет подписи webhook (`whsec_…`, раздел Webhooks SMS4You) |
    | `TONCONNECT_DOMAINS` | необязательно: домен(ы) Mini App для `ton_proof`, по умолчанию `steaqel-dot.github.io` |
 
 3. **Функция:** `supabase functions deploy api` (в `config.toml` выключен `verify_jwt`: функция сама проверяет `initData`).
@@ -143,6 +179,8 @@ Telegram ──initData──► Mini App ──X-Telegram-Init-Data──► Ed
 7. Открыть Mini App под администратором → «Админ» → «Обзор»: там видно, что токен LZT работает, валюта — RUB, и баланс LZT в $ по текущему курсу.
 8. «Админ» → «Платежи»: указать адрес TON-кошелька магазина. Администраторам нужно один раз нажать
    /start у бота, иначе Telegram не даст боту прислать уведомления.
+9. «Админ» → «SMS4You»: скопировать адрес webhook в кабинет SMS4You (события
+   `activation.sms.received`, `activation.status.changed`), нажать «Обновить каталог из SMS4You».
 
 ## Разработка
 

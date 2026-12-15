@@ -5,6 +5,7 @@
 import * as accounts from "./lib/accounts.ts";
 import * as admin from "./lib/admin.ts";
 import * as deposits from "./lib/deposits.ts";
+import * as sms from "./lib/sms.ts";
 import { authenticate, requireAdmin } from "./lib/auth.ts";
 import { corsHeaders, errorResponse, HttpError, json } from "./lib/http.ts";
 import { reconcileAll } from "./lib/purchase.ts";
@@ -42,7 +43,15 @@ export async function handle(req: Request): Promise<Response> {
       const orders = await reconcileAll(20);
       let scan: unknown = null;
       try { scan = await deposits.scanDeposits(); } catch (e) { console.error("deposit scan", e); scan = { error: String(e) }; }
-      return json(req, { ...orders, deposits: scan });
+      let smsOrders: unknown = null;
+      try { smsOrders = await sms.reconcileSms(10); } catch (e) { console.error("sms reconcile", e); smsOrders = { error: String(e) }; }
+      return json(req, { ...orders, deposits: scan, sms: smsOrders });
+    }
+
+    // ---- SMS4You webhooks: authenticated by the HMAC signature of the body
+    if (path === "/webhooks/sms4you" && m === "POST") {
+      const r = await sms.webhook(req);
+      return new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
     }
 
     if (path === "/health") return json(req, { ok: true });
@@ -98,6 +107,27 @@ export async function handle(req: Request): Promise<Response> {
     // ---- admin
     if (path.startsWith("/admin/")) {
       requireAdmin(user);
+      // SMS4You (stage 1: admin test orders only, no sales to buyers)
+      if (path === "/admin/sms/overview" && m === "GET") return json(req, await sms.overview());
+      if (path === "/admin/sms/diagnose" && m === "POST") return json(req, await sms.diagnose());
+      if (path === "/admin/sms/catalog/sync" && m === "POST") return json(req, await sms.syncCatalog());
+      if (path === "/admin/sms/services" && m === "GET") return json(req, await sms.listServices(url));
+      if (path === "/admin/sms/countries" && m === "GET") return json(req, await sms.listCountries(url));
+      if ((match = path.match(/^\/admin\/sms\/(services|countries)\/(\d{1,9})$/)) && m === "PUT") {
+        return json(req, await sms.setDisabled(match[1] === "services" ? "service" : "country", Number(match[2]), req, user));
+      }
+      if (path === "/admin/sms/prices" && m === "GET") return json(req, await sms.prices(url));
+      if (path === "/admin/sms/orders" && m === "GET") return json(req, await sms.listOrders(url));
+      if (path === "/admin/sms/orders" && m === "POST") return json(req, await sms.createTestOrder(req, user));
+      if ((match = path.match(new RegExp(`^/admin/sms/orders/${UUID}$`))) && m === "GET") return json(req, await sms.orderDetail(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/sms/orders/${UUID}/refresh$`))) && m === "POST") return json(req, await sms.refreshOrder(match[1]));
+      if ((match = path.match(new RegExp(`^/admin/sms/orders/${UUID}/(cancel|complete|retry-sms)$`))) && m === "POST") {
+        return json(req, await sms.orderAction(match[1], match[2], user));
+      }
+      if (path === "/admin/sms/errors" && m === "GET") return json(req, await sms.listErrors(url));
+      if (path === "/admin/sms/webhooks" && m === "GET") return json(req, await sms.listWebhooks());
+      if (path === "/admin/sms/settings" && m === "GET") return json(req, await sms.getSettings());
+      if (path === "/admin/sms/settings" && m === "PUT") return json(req, await sms.putSettings(req, user));
       if (path === "/admin/overview" && m === "GET") return json(req, await admin.overview());
       if (path === "/admin/lzt/diagnose" && m === "POST") return json(req, await lztDiagnose());
       if (path === "/admin/lzt" && m === "GET") return json(req, await admin.lztBalance());
