@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { catThumb } from "../categoryBg";
-import { rentMeta, type RentMeta } from "../rent";
+import { api } from "../api";
+import { rentMeta, type RentItem, type RentMeta } from "../rent";
 import { smmMeta } from "../smm";
 import { haptic } from "../tg";
 
@@ -15,9 +16,17 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
     smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {});
   }, [active, nav.me?.isAdmin]);
 
+  const [gifts, setGifts] = useState<string[]>([]);
   const giftsOn = !!rent?.available && rent.categories.some((c) => c.slug === "gifts" && c.enabled);
   const platforms = nav.meta?.categories?.length;
   const go = (fn: () => void) => () => { haptic("light"); fn(); };
+  useEffect(() => {
+    if (!active || gifts.length || !(giftsOn || nav.me?.isAdmin)) return;
+    api<{ items: RentItem[] }>("/rent/catalog?category=gifts&sort=price_per_day")
+      .then((r) => setGifts([...new Set(r.items.map((i) => i.image).filter(Boolean) as string[])].slice(0, 16)))
+      .catch(() => {});
+  }, [active, giftsOn, nav.me?.isAdmin, gifts.length]);
+  const lanes = gifts.length >= 4 ? [gifts.filter((_, i) => i % 2 === 0), gifts.filter((_, i) => i % 2 === 1)] : null;
   const covers = ["steam", "fortnite", "riot"].map(catThumb).filter(Boolean) as string[];
 
   return (
@@ -48,7 +57,17 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
 
         <button className="hub-card gifts" disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
           <div className="hub-art" aria-hidden="true">
-            <span className="hub-float f0">🎁</span><span className="hub-float f1">🧸</span><span className="hub-float f2">💎</span><span className="hub-float f3">🎀</span>
+            {lanes ? (
+              <div className="hub-ribbon">
+                {lanes.map((lane, li) => (
+                  <div key={li} className={`hub-lane l${li}`}>
+                    {[...lane, ...lane, ...lane, ...lane].map((src, i) => <span key={i} className="hub-gift"><img src={src} alt="" loading="lazy" /></span>)}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <><span className="hub-float f0">🎁</span><span className="hub-float f1">🧸</span><span className="hub-float f2">💎</span><span className="hub-float f3">🎀</span></>
+            )}
           </div>
           <div className="hub-txt">
             <b>Аренда подарков</b>
