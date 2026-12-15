@@ -87,7 +87,7 @@ create index if not exists fragment_api_errors_created_idx on public.fragment_ap
 alter table public.balance_transactions drop constraint if exists balance_tx_kind;
 alter table public.balance_transactions add constraint balance_tx_kind
   check (kind in ('deposit', 'admin_adjust', 'purchase', 'refund', 'conversion', 'sms_purchase', 'sms_refund',
-                  'rent_purchase', 'rent_refund', 'fragment_purchase', 'fragment_refund'));
+                  'rent_purchase', 'rent_refund', 'smm_purchase', 'smm_refund', 'fragment_purchase', 'fragment_refund'));
 
 -- ------------------------------------------------------------- settings
 -- Prices are in USD (the shop's accounting currency). cost_* is what Fragment
