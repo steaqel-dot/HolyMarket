@@ -9,7 +9,10 @@ const KEY = "hm.currency";
 let currency: DisplayCurrency = (() => {
   try { return localStorage.getItem(KEY) === "gram" ? "gram" : "usd"; } catch { return "usd"; }
 })();
-let tonUsd: number | null = null;
+// Last known rate from the previous launch, so Gram prices show at once.
+let tonUsd: number | null = (() => {
+  try { const v = Number(localStorage.getItem("hm.tonUsd")); return v > 0 ? v : null; } catch { return null; }
+})();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -22,7 +25,13 @@ export function setCurrency(c: DisplayCurrency) {
 /** Loads the TON/USD rate now and every 5 minutes. */
 export function startRates() {
   const load = () => api<{ tonUsd: number }>("/rates")
-    .then((r) => { if (r.tonUsd > 0) { tonUsd = r.tonUsd; emit(); } })
+    .then((r) => {
+      if (r.tonUsd > 0) {
+        tonUsd = r.tonUsd;
+        try { localStorage.setItem("hm.tonUsd", String(r.tonUsd)); } catch { /* private mode */ }
+        emit();
+      }
+    })
     .catch(() => { /* keep the last rate; $ still works */ });
   load();
   const t = setInterval(load, 5 * 60_000);

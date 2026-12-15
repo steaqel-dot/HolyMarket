@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type Meta } from "../api";
-import { categoryBg, catThumb } from "../categoryBg";
+import { catThumb } from "../categoryBg";
+import { media } from "../media";
 import { haptic } from "../tg";
 import { CatScene } from "../ui/CatScene";
 
@@ -60,9 +61,11 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
           <p className="muted">Проверенные аккаунты с гарантией. Данные для входа — сразу после оплаты.</p>
         </section>
         <div className="band hub-cards acc-pick">
-          <button className="hub-card acc" onClick={open("games")}>
+          <button className={`hub-card acc${media("acc.games") ? " has-img" : ""}`} onClick={open("games")}>
             <div className="hub-art" aria-hidden="true">
-              {covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />)}
+              {media("acc.games")
+                ? <img className="hub-img" src={media("acc.games")!} alt="" decoding="async" />
+                : (covers.length ? covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />) : <span className="hub-glyphs">{["🎮", "🕹", "👾", "🏆", "⚔"].map((g, i) => <i key={i} className={`g${i}`}>{g}</i>)}</span>)}
             </div>
             <div className="hub-txt">
               <b>Игровые аккаунты</b>
@@ -70,9 +73,9 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
             </div>
             <span className="hub-go" aria-hidden="true">›</span>
           </button>
-          <button className="hub-card social has-lanes" onClick={open("social")}>
+          <button className={`hub-card social has-lanes${media("acc.social") ? " has-img" : ""}`} onClick={open("social")}>
             <div className="hub-art" aria-hidden="true">
-              {lanes && (
+              {media("acc.social") ? <img className="hub-img" src={media("acc.social")!} alt="" decoding="async" /> : lanes && (
                 <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{lanes.map((lane, li) => (
                   <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[40, 52, 36, 58][li]}s` }}>
                     {[...lane, ...lane, ...lane, ...lane].map((c, i) => {
@@ -117,7 +120,7 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
 
 type Cat = Meta["categories"][number];
 
-// Original 3D object + colour atmosphere per category (public/cat3d/*.webp).
+// Colour atmosphere per category (the picture itself is uploaded in the admin).
 const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
   steam: { obj: "steam", c1: "#2563eb", c2: "#60a5fa" },
   telegram: { obj: "telegram", c1: "#0ea5e9", c2: "#7dd3fc" },
@@ -151,29 +154,15 @@ function lookOf(slug: string) {
   return { obj: "gamepad", c1: `hsl(${h} 70% 45%)`, c2: `hsl(${h} 90% 75%)` };
 }
 
-// Owner-supplied card images (public/category-cards), used as-is.
-const CARD_IMG: Record<string, string> = {
-  steam: "steam.jpg", telegram: "telegram.jpg", fortnite: "fortnite.jpg", riot: "valorant-lol.jpg",
-  mihoyo: "genshin-hsr-zzz.jpg", supercell: "supercell.jpg", epicgames: "epicgames.jpg", battlenet: "battlenet.jpg",
-  ea: "ea.jpg", uplay: "ubisoft.jpg", socialclub: "rockstar.jpg", roblox: "roblox.jpg", minecraft: "minecraft.jpg",
-  "world-of-tanks": "world-of-tanks.jpg", "wot-blitz": "wot-blitz.jpg", "escape-from-tarkov": "escape-from-tarkov.jpg",
-  warface: "warface.jpg",
-};
-
 const plural = (n: number) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? "аккаунт" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "аккаунта" : "аккаунтов";
 };
-const counts = new Map<string, Promise<number | null>>();
-function countOf(slug: string) {
-  let p = counts.get(slug);
-  if (!p) {
-    p = api<{ total?: number }>(`/accounts/search?category=${encodeURIComponent(slug)}&sort=newest&page=1`)
-      .then((r) => (typeof r.total === "number" && r.total > 0 ? r.total : null))
-      .catch(() => null);
-    counts.set(slug, p);
-  }
-  return p;
+// All counters in one request (the server keeps them from earlier searches).
+let countsP: Promise<Record<string, number>> | null = null;
+function countOf(slug: string): Promise<number | null> {
+  countsP ??= api<{ counts: Record<string, number> }>("/accounts/counts").then((r) => r.counts ?? {}).catch(() => { countsP = null; return {}; });
+  return countsP.then((m) => m[slug] ?? null);
 }
 
 function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => void }) {
@@ -182,7 +171,6 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
   const [run, setRun] = useState(false);
   const [seen, setSeen] = useState(false);
   const [count, setCount] = useState<number | null>(null);
-  const [objOk, setObjOk] = useState(LOOK[c.slug]?.obj !== "-");
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => {
     const el = ref.current;
@@ -198,7 +186,7 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
     return () => { live = false; };
   }, [seen, c.slug]);
   const look = lookOf(c.slug);
-  const bg = categoryBg(c.slug);
+  const photo = media(`cat.${c.slug}`);
   const tilt = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.pointerType !== "mouse") return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -207,22 +195,18 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
   };
   const untilt = (e: React.PointerEvent<HTMLButtonElement>) => { e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); };
   return (
-    <button ref={ref} className={`acc-card v3 ${wide ? "wide" : ""} ${run ? "run" : ""} ${CARD_IMG[c.slug] && photoOk ? "has-photo" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
+    <button ref={ref} className={`acc-card v3 ${wide ? "wide" : ""} ${run ? "run" : ""} ${photo && photoOk ? "has-photo" : ""}`} onClick={onOpen} onPointerMove={tilt} onPointerLeave={untilt}
       style={{ ["--c1" as string]: look.c1, ["--c2" as string]: look.c2 }}>
-      {CARD_IMG[c.slug] && photoOk && (
+      {photo && photoOk ? (
         <span className="ac-photo" aria-hidden="true">
-          <img src={`${import.meta.env.BASE_URL}category-cards/${CARD_IMG[c.slug]}`} alt="" decoding="async" onError={() => setPhotoOk(false)} />
+          <img src={photo} alt="" decoding="async" loading="lazy" onError={() => setPhotoOk(false)} />
+        </span>
+      ) : (
+        <span className="ac-stage" aria-hidden="true">
+          <span className="ac-halo" />
+          <span className="ac-obj-fallback">{run || seen ? <CatScene slug={c.slug} /> : null}</span>
         </span>
       )}
-      <span className="ac-atmo" aria-hidden="true">
-        {bg && <img src={bg.src} style={{ objectPosition: bg.pos }} alt="" decoding="async" loading="lazy" />}
-      </span>
-      <span className="ac-stage" aria-hidden="true">
-        <span className="ac-halo" />
-        {objOk
-          ? <img className="ac-obj" src={`${import.meta.env.BASE_URL}cat3d/${look.obj}.webp`} alt="" decoding="async" onError={() => setObjOk(false)} />
-          : <span className="ac-obj-fallback"><CatScene slug={c.slug} /></span>}
-      </span>
       <span className="ac-foot">
         <span className="ac-ic" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 015 5v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a5 5 0 015-5zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01" /></svg>

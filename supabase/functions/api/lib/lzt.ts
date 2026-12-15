@@ -256,19 +256,30 @@ export async function cached<T>(
   staleSeconds: number,
   fetcher: () => Promise<T>,
   force = false,
+  swrSeconds = 0,
 ): Promise<{ data: T; stale: boolean; cachedAt: string | null }> {
   const { data: row } = await db().from("lzt_cache").select("payload, expires_at").eq("key", key).maybeSingle<CacheRow>();
   const now = Date.now();
   if (!force && row && new Date(row.expires_at).getTime() > now) {
     return { data: row.payload as T, stale: false, cachedAt: row.expires_at };
   }
-  try {
+  const refresh = async () => {
     const fresh = await fetcher();
     await db().from("lzt_cache").upsert({
       key,
       payload: fresh as unknown as Record<string, unknown>,
-      expires_at: new Date(now + ttlSeconds * 1000).toISOString(),
+      expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
     });
+    return fresh;
+  };
+  // Stale-while-revalidate: a recently expired entry is answered at once and
+  // refreshed in the background, so the buyer never waits for LZT here.
+  if (!force && row && swrSeconds > 0 && new Date(row.expires_at).getTime() + swrSeconds * 1000 > now) {
+    background(refresh().catch(() => {}));
+    return { data: row.payload as T, stale: false, cachedAt: row.expires_at };
+  }
+  try {
+    const fresh = await refresh();
     return { data: fresh, stale: false, cachedAt: null };
   } catch (e) {
     if (row && e instanceof LztError && new Date(row.expires_at).getTime() + staleSeconds * 1000 > now) {
@@ -323,4 +334,10 @@ export async function lztProfileState(force = false): Promise<{ profile: LztProf
     } satisfies LztProfile;
   }, force);
   return { profile: data, stale, cachedAt };
+}
+
+/** Keeps the function alive for work that finishes after the response. */
+export function background(p: Promise<unknown>) {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p);
 }

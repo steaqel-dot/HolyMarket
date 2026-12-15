@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { catThumb } from "../categoryBg";
+import { media } from "../media";
 import { api } from "../api";
 import { rentMeta, type RentItem, type RentMeta } from "../rent";
 import { SMM_COLOR, SMM_GLYPH, SMM_PLATFORMS, SMM_TITLE, smmMeta, type SmmPlatform } from "../smm";
@@ -51,9 +52,9 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
       </div>
 
       <div className="band hub-cards">
-        <button className="hub-card acc" onClick={go(() => nav.push({ name: "accounts" }))}>
+        <button className={`hub-card acc${media("hub.accounts") ? " has-img" : ""}`} onClick={go(() => nav.push({ name: "accounts" }))}>
           <div className="hub-art" aria-hidden="true">
-            {covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />)}
+            {media("hub.accounts") ? <img className="hub-img" src={media("hub.accounts")!} alt="" decoding="async" /> : (covers.length ? covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />) : <span className="hub-glyphs">{["🎮", "🕹", "👾", "🏆", "⚔"].map((g, i) => <i key={i} className={`g${i}`}>{g}</i>)}</span>)}
           </div>
           <div className="hub-txt">
             <b>Аккаунты</b>
@@ -64,7 +65,7 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
 
         <button className={`hub-card gifts${lanes ? " has-lanes" : ""}`} disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
           <div className="hub-art" aria-hidden="true">
-            {lanes ? (
+            {media("hub.gifts") ? <img className="hub-img" src={media("hub.gifts")!} alt="" decoding="async" /> : lanes ? (
               <div className="cv hub-gwall-wrap">
                 <div className="cv-wall hub-gwall">
                   {lanes.map((lane, li) => (
@@ -87,8 +88,9 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
           <span className="hub-go" aria-hidden="true">›</span>
         </button>
 
-        <button className="hub-card smm has-lanes" disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
+        <button className={`hub-card smm has-lanes${media("hub.smm") ? " has-img" : ""}`} disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
           <div className="hub-art" aria-hidden="true">
+            {media("hub.smm") ? <img className="hub-img" src={media("hub.smm")!} alt="" decoding="async" /> : (
             <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{smmLanes(smmPlats).map((lane, li) => (
               <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[44, 56, 38, 62, 50][li]}s` }}>
                 {[...lane, ...lane, ...lane].map((p, i) => (
@@ -97,6 +99,7 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
                   </span>
                 ))}
               </div></div>))}</div></div>
+            )}
           </div>
           <div className="hub-txt">
             <b>Накрутка</b>

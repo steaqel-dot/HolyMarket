@@ -99,7 +99,7 @@ export async function search(url: URL) {
   const key = `search:${cat.slug}:${q.toString()}`;
   let res;
   try {
-    res = await cached(key, 60, 6 * 3600, () => lzt<Record<string, unknown>>(`/${cat.slug}`, { query: q, bucket: "search" }));
+    res = await cached(key, 120, 6 * 3600, () => lzt<Record<string, unknown>>(`/${cat.slug}`, { query: q, bucket: "search" }), false, 15 * 60);
   } catch (e) {
     asHttp(e);
   }
@@ -121,6 +121,11 @@ export async function search(url: URL) {
 
   const perPage = Number(data.perPage) || 40;
   const total = Number(data.totalItems) || 0;
+  // A plain first page (no filters) also refreshes the category counter.
+  const plain = page === 1 && [...sp.keys()].every((k) => k === "category" || k === "sort" || k === "page");
+  if (plain && total > 0 && !res!.stale) {
+    await db().from("lzt_cache").upsert({ key: `count:${cat.slug}`, payload: { total, at: new Date().toISOString() }, expires_at: new Date(Date.now() + 7 * 86400_000).toISOString() });
+  }
   return {
     items,
     page,
@@ -334,4 +339,41 @@ export async function balanceHistory(user: AppUser) {
     .eq("user_id", user.id).order("created_at", { ascending: false }).limit(50);
   if (error) throw error;
   return { transactions: data };
+}
+
+/** Lot counts per category, from what searches already learned. One DB read, no LZT. */
+export async function counts() {
+  const { data, error } = await db().from("lzt_cache").select("key, payload").like("key", "count:%");
+  if (error) throw error;
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { key: string; payload: { total?: number } }[]) {
+    const n = Number(r.payload?.total);
+    if (n > 0) out[r.key.slice(6)] = n;
+  }
+  return { counts: out };
+}
+
+/**
+ * Background warm-up (cron): refreshes the plain first page of the categories
+ * whose counter is oldest, within the search rate limit, so buyers mostly hit
+ * the cache. Stops at the first rate-limit refusal.
+ */
+export async function warmCategories(max = 4): Promise<{ warmed: string[] }> {
+  const { data } = await db().from("lzt_cache").select("key, payload").like("key", "count:%");
+  const at = new Map<string, number>();
+  for (const r of (data ?? []) as { key: string; payload: { at?: string } }[]) at.set(r.key.slice(6), Date.parse(r.payload?.at ?? "") || 0);
+  const due = CATEGORIES.map((c) => c.slug)
+    .filter((s) => Date.now() - (at.get(s) ?? 0) > 20 * 60_000)
+    .sort((a, b) => (at.get(a) ?? 0) - (at.get(b) ?? 0))
+    .slice(0, max);
+  const warmed: string[] = [];
+  for (const slug of due) {
+    try {
+      await search(new URL(`https://local/accounts/search?category=${encodeURIComponent(slug)}&sort=newest&page=1`));
+      warmed.push(slug);
+    } catch {
+      break;
+    }
+  }
+  return { warmed };
 }
