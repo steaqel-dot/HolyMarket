@@ -229,10 +229,10 @@ function Settings() {
       <section className="band">
         <h2>Курс и защита</h2>
         <div className="grid3">
-          <label className="field">Тенге за $1<input inputMode="decimal" placeholder={data.kzt_auto ? `авто: ${data.kzt_auto.toFixed(1)}` : "авто"} value={cfg.kzt_per_usd ?? ""} onChange={(e) => setCfg({ ...cfg, kzt_per_usd: e.target.value.trim() === "" ? null : n(e.target.value) })} /></label>
+          
           <label className="field">Допуск цены, %<input inputMode="decimal" value={cfg.max_slippage_percent} onChange={(e) => setCfg({ ...cfg, max_slippage_percent: n(e.target.value) })} /></label>
         </div>
-        <p className="small muted">Баланс и цены в магазине в долларах, тенге показываются для справки. Пусто — курс берётся автоматически. Если Fragment попросит больше закупки + допуск (и никогда больше цены покупателя), заказ остановится и придёт вам.</p>
+        <p className="small muted">Баланс и цены в магазине в долларах. Если Fragment попросит больше закупки + допуск (и никогда больше цены покупателя), заказ остановится и придёт вам.</p>
         <div className="row-actions"><button className="btn" disabled={busy} onClick={() => save(withPresets())}>{busy ? "Сохраняем…" : "Сохранить"}</button></div>
       </section>
     </>
@@ -309,7 +309,7 @@ function OrderSheet({ id, onClose }: { id: string; onClose: () => void }) {
           <dl className="specs">
             <div><dt>Статус</dt><dd><span className={`status ${FRAG_CLASS[d.status]}`}>{d.status_text}</span></dd></div>
             <div><dt>Покупатель</dt><dd>{d.user?.username ? `@${d.user.username}` : d.user?.telegram_id}</dd></div>
-            <div><dt>Цена покупателю</dt><dd>{usd(d.price_usd)}{d.kzt ? ` · ≈${d.kzt.toLocaleString("ru-RU")} ₸` : ""}</dd></div>
+            <div><dt>Цена покупателю</dt><dd>{usd(d.price_usd)}</dd></div>
             <div><dt>Закупка</dt><dd>{d.cost_usd != null ? `${usd(d.cost_usd)} (${d.pay_method === "ton" ? "Gram" : "USD₮"})` : `≈${usd(d.cost_usd_est)} по настройкам`}</dd></div>
             {d.profit_usd != null && <div><dt>Прибыль</dt><dd className="pos">{usd(d.profit_usd)}</dd></div>}
             <div><dt>Попыток</dt><dd>{d.attempts}</dd></div>
