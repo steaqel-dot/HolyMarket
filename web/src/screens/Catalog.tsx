@@ -11,11 +11,11 @@ type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id
 
 interface Page { items: ListItem[]; page: number; hasNextPage: boolean; total: number; stale: boolean }
 
-export function Catalog({ nav, active, initial }: { nav: Nav; active: boolean; initial: string }) {
+export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: boolean; initial: string; initialQ?: string }) {
   const cats = nav.meta?.categories ?? [];
   const [cat] = useState<string>(initial);
-  const [q, setQ] = useState("");
-  const [qDebounced, setQDebounced] = useState("");
+  const [q, setQ] = useState(initialQ ?? "");
+  const [qDebounced, setQDebounced] = useState((initialQ ?? "").trim());
   const [sort, setSort] = useState("newest");
   const [filters, setFilters] = useState<Filters>({});
   const [items, setItems] = useState<ListItem[]>([]);

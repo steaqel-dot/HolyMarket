@@ -87,6 +87,12 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
           <p className="muted small">{item.categoryTitle}</p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
+          <div className="item-status">
+            {item.available ? <span className="pill ok">● В наличии</span> : <span className="pill bad">Недоступен</span>}
+            {item.guarantee && <span className="pill">Гарантия {item.guarantee}</span>}
+            {item.email && <span className="pill">С почтой</span>}
+            <span className="pill hot">Выдача сразу</span>
+          </div>
         </div>
       </div>
 
@@ -110,7 +116,7 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
 
       {item.description && (
         <section className="band">
-          <h2>Описание продавца</h2>
+          <h2>Описание</h2>
           <p className={`desc ${showDesc ? "" : "clamp"}`}>{item.description}</p>
           {item.description.length > 280 && <button className="link" onClick={() => setShowDesc(!showDesc)}>{showDesc ? "Свернуть" : "Читать полностью"}</button>}
         </section>
@@ -119,7 +125,12 @@ export function ItemScreen({ id, nav, active }: { id: number; nav: Nav; active: 
       <p className="band small muted">Перед оплатой мы ещё раз проверяем цену и наличие лота. Если покупка не пройдёт, деньги вернутся на баланс.</p>
 
       {fallback && item.available && (
-        <div className="band"><button className="btn wide" onClick={openConfirm}>Купить за {price != null ? money(price) : ""}</button></div>
+        <div className="band">
+          <div className="buybar">
+            <span className="bb-price"><span className="small muted">Цена</span><b>{price != null ? money(price) : ""}</b></span>
+            <button className="btn" onClick={openConfirm}>Купить</button>
+          </div>
+        </div>
       )}
 
       <Sheet open={stage !== "idle"} onClose={() => stage !== "paying" && setStage("idle")} title="Подтверждение покупки"

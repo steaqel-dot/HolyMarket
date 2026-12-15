@@ -5,11 +5,13 @@ import { gradientOf } from "../format";
 import { haptic } from "../tg";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
+import { setCurrency, useMoney } from "../money";
+import { AnimatedMoney, Icon, ICONS } from "../ui/parts";
 
 const SLIDES = [
-  { kicker: "ГАРАНТИЯ НА ЛОТЫ", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", bg: "linear-gradient(120deg,#ff2bd6,#6d28ff 60%,#2f1a8a)", go: "catalog" },
-  { kicker: "МГНОВЕННАЯ ВЫДАЧА", title: "Логин и пароль —\nсразу после оплаты", cta: "Мои покупки", bg: "linear-gradient(120deg,#00c2ff,#6d28ff 65%,#2a1a6e)", go: "orders" },
-  { kicker: "ПОПОЛНЕНИЕ", title: "Баланс в TON и USD₮\nза пару минут", cta: "Пополнить", bg: "linear-gradient(120deg,#3ddc84,#0ea5e9 55%,#1e2a78)", go: "topup" },
+  { kicker: "ГАРАНТИЯ НА ЛОТЫ", title: "Игровые аккаунты\nс проверкой при покупке", cta: "Смотреть", go: "catalog" },
+  { kicker: "МГНОВЕННАЯ ВЫДАЧА", title: "Данные для входа —\nсразу после оплаты", cta: "Мои покупки", go: "orders" },
+  { kicker: "ПОПОЛНЕНИЕ", title: "Баланс в USD₮ и Gram\nза пару минут", cta: "Пополнить", go: "topup" },
 ] as const;
 
 const FIRST_TILES = 5;
@@ -20,6 +22,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const first = cats[0];
   const [fresh, setFresh] = useState<ListItem[] | null>(null);
   const [freshErr, setFreshErr] = useState<string | null>(null);
+  const { currency, tonUsd } = useMoney();
 
   useEffect(() => {
     if (!first) return;
@@ -35,9 +38,76 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
   const shown = more ? cats : cats.slice(0, FIRST_TILES);
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
+  const me = nav.me;
+  const hello = me?.firstName ? `Привет, ${me.firstName}` : "Баланс";
 
   return (
     <div className="home">
+      <div className="band rise">
+        <div className="wallet">
+          <div className="wallet-top">
+            <span className="eyebrow">{hello}</span>
+            <div className="cur" role="radiogroup" aria-label="Валюта">
+              <button role="radio" aria-checked={currency === "usd"} className={currency === "usd" ? "on" : ""} onClick={() => { haptic("select"); setCurrency("usd"); }}>USD</button>
+              <button role="radio" aria-checked={currency === "gram"} className={currency === "gram" ? "on" : ""} disabled={!tonUsd} onClick={() => { haptic("select"); setCurrency("gram"); }}>Gram</button>
+            </div>
+          </div>
+          <p className="wallet-amount">{me ? <AnimatedMoney value={me.balance} /> : <span className="sk line w40" style={{ display: "inline-block", height: 44 }} />}</p>
+          <p className="wallet-sub">Доступно для покупок и аренды</p>
+          <div className="wallet-actions">
+            <button className="btn" onClick={() => { haptic("light"); nav.push({ name: "topup" }); }}><span aria-hidden="true">+</span> Пополнить</button>
+            <button className="btn ghost" onClick={() => { haptic("light"); nav.push({ name: "history" }); }}>История</button>
+          </div>
+        </div>
+
+        <button className="search-fake" onClick={() => { haptic("light"); nav.tab({ name: "search" }); }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
+          Поиск аккаунтов
+        </button>
+
+        <div className="shelf-head"><h2>Сервисы</h2></div>
+        <div className="bento">
+          {first && (
+            <button className="svc wide feature" onClick={() => open(first.slug)}>
+              <span className="svc-glyph"><Icon d={ICONS.game} /></span>
+              <span className="svc-text"><b>Игровые аккаунты</b><span>{cats.length} {plural(cats.length, "платформа", "платформы", "платформ")} · гарантия и выдача сразу</span></span>
+              <span className="svc-arrow" aria-hidden="true">→</span>
+              <span className="svc-stack" aria-hidden="true">
+                {cats.slice(0, 3).map((c) => <i key={c.slug} style={{ background: gradientOf(c.slug, c.mark) }}>{c.mark}</i>)}
+              </span>
+            </button>
+          )}
+          {rentCats.map((c, i) => (
+            <button key={c.slug} className={`svc ${rentCats.length % 2 === 1 && i === rentCats.length - 1 ? "wide" : ""}`}
+              onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
+              <span className="svc-glyph">{RENT_MARK[c.slug]}</span>
+              <span className="svc-text"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {cats.length > 0 && (
+        <>
+          <div className="shelf-head band"><h2>Платформы</h2></div>
+          <div className="tiles band">
+            {shown.map((c) => (
+              <button key={c.slug} className="tile" style={{ background: gradientOf(c.slug, c.mark) }} onClick={() => open(c.slug)}>
+                <span className="tile-mark">{c.mark}</span>
+                <b>{c.title}</b>
+              </button>
+            ))}
+            {!more && cats.length > FIRST_TILES && (
+              <button className="tile more" onClick={() => { haptic("select"); setMore(true); }}>
+                <span className="tile-mark">+{cats.length - FIRST_TILES}</span>
+                <b>Все игры</b>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="shelf-head band"><h2>Для вас</h2></div>
       <Banner active={active} onGo={(g) => {
         haptic("light");
         if (g === "catalog" && first) nav.push({ name: "catalog", cat: first.slug });
@@ -45,40 +115,10 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
         else if (g === "topup") nav.push({ name: "topup" });
       }} />
 
-      <div className="tiles band">
-        {shown.map((c) => (
-          <button key={c.slug} className="tile" style={{ background: gradientOf(c.slug, c.mark) }} onClick={() => open(c.slug)}>
-            <span className="tile-mark">{c.mark}</span>
-            <b>{c.title}</b>
-          </button>
-        ))}
-        {!more && cats.length > FIRST_TILES && (
-          <button className="tile more" onClick={() => { haptic("select"); setMore(true); }}>
-            <span className="tile-mark">+{cats.length - FIRST_TILES}</span>
-            <b>Все игры</b>
-          </button>
-        )}
-      </div>
-
-      {rentCats.length > 0 && (
-        <>
-          <div className="shelf-head band"><h2>Аренда в Telegram</h2></div>
-          <div className="rent-strip band">
-            {rentCats.map((c) => (
-              <button key={c.slug} className="rent-entry" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
-                <span className={`rent-glyph ${c.slug}`} aria-hidden="true">{RENT_MARK[c.slug]}</span>
-                <span className="rent-entry-text"><b>{c.title}</b><span className="muted small">{RENT_SUB[c.slug]}</span></span>
-                <span className="rent-arrow" aria-hidden="true">→</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
       {first && (
         <>
           <div className="shelf-head band">
-            <h2>Свежие лоты · {first.title}</h2>
+            <h2>Популярное</h2>
             <button className="link" onClick={() => open(first.slug)}>Все</button>
           </div>
           <div className="shelf scroll band">
@@ -91,6 +131,15 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       )}
     </div>
   );
+}
+
+const RENT_TITLE: Record<string, string> = { numbers: "Анонимные номера", usernames: "Юзернеймы", gifts: "Подарки" };
+
+function plural(n: number, one: string, few: string, many: string) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
 }
 
 function Banner({ active, onGo }: { active: boolean; onGo: (g: (typeof SLIDES)[number]["go"]) => void }) {
@@ -115,7 +164,7 @@ function Banner({ active, onGo }: { active: boolean; onGo: (g: (typeof SLIDES)[n
         onScroll={(e) => setIdx(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
         onPointerDown={() => { touched.current = Date.now(); }}>
         {SLIDES.map((s) => (
-          <div key={s.kicker} className="slide" style={{ background: s.bg }}>
+          <div key={s.kicker} className="slide">
             <span className="slide-kicker">{s.kicker}</span>
             <p className="slide-title">{s.title}</p>
             <button className="slide-cta" onClick={() => onGo(s.go)}>{s.cta} →</button>
