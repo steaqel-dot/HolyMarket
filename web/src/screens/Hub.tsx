@@ -26,7 +26,7 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
       .then((r) => setGifts([...new Set(r.items.map((i) => i.image).filter(Boolean) as string[])].slice(0, 16)))
       .catch(() => {});
   }, [active, giftsOn, nav.me?.isAdmin, gifts.length]);
-  const lanes = gifts.length >= 4 ? [gifts.filter((_, i) => i % 2 === 0), gifts.filter((_, i) => i % 2 === 1)] : null;
+  const lanes = gifts.length >= 4 ? [[...gifts].reverse(), gifts] : null;
   const covers = ["steam", "fortnite", "riot"].map(catThumb).filter(Boolean) as string[];
 
   return (
@@ -55,7 +55,7 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
           <span className="hub-go" aria-hidden="true">›</span>
         </button>
 
-        <button className="hub-card gifts" disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
+        <button className={`hub-card gifts${lanes ? " has-lanes" : ""}`} disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
           <div className="hub-art" aria-hidden="true">
             {lanes ? (
               <div className="hub-ribbon">
