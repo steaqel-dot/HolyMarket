@@ -4,7 +4,7 @@ import { api, ApiError, type Category, type ListItem } from "../api";
 import { gradientOf } from "../format";
 import { inputToUsd, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
-import { Notice, Sheet } from "../ui/kit";
+import { CatImg, Notice, Sheet } from "../ui/kit";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id>_max, <toggleId>
@@ -91,7 +91,7 @@ export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: 
   return (
     <div className="catalog">
       <div className="page-head band">
-        <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}>{category?.mark}</div>
+        <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}><CatImg slug={cat} fallback={category?.mark} /></div>
         <div>
           <h1>{category?.title ?? ""}</h1>
           <p className="muted small">Проверенные аккаунты. Данные для входа — сразу после оплаты.</p>

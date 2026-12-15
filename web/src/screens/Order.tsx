@@ -57,7 +57,7 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
         </div>
       )}
       <div className="item-hero band">
-        <Mark mark={order.mark} image={order.image} size={64} />
+        <Mark mark={order.mark} image={order.image} cat={order.category} size={64} />
         <div className="item-head">
           <p className="muted small">{order.categoryTitle} · {dateTime(order.createdAt)}</p>
           <h1>{order.title}</h1>
