@@ -31,7 +31,6 @@ export function monthsLabel(m: number) {
   return m === 12 ? "1 год" : `${m} ${m === 3 ? "месяца" : "месяцев"}`;
 }
 
-export const kzt = (n: number) => `${Math.ceil(n).toLocaleString("ru-RU")} ₸`;
 
 let metaPromise: Promise<FragMeta> | null = null;
 export function fragMeta(): Promise<FragMeta> {

@@ -5,7 +5,7 @@ import type { Nav } from "../App";
 import { api, ApiError, newKey } from "../api";
 import { dateTime } from "../format";
 import { money } from "../money";
-import { FRAG_CLASS, fragMeta, fragTitle, kzt, monthsLabel, waitFragOrder, type FragKind, type FragMeta, type FragOrder } from "../stars";
+import { FRAG_CLASS, fragMeta, fragTitle, monthsLabel, waitFragOrder, type FragKind, type FragMeta, type FragOrder } from "../stars";
 import { haptic } from "../tg";
 import { Notice, Rows, Sheet, toast } from "../ui/kit";
 
@@ -50,88 +50,105 @@ export function StarsScreen({ nav, initial, active }: { nav: Nav; initial: FragK
 
   const rangeErr = kind === "stars" && isCustom && (quantity < meta.stars.min || quantity > meta.stars.max)
     ? `От ${meta.stars.min.toLocaleString("ru-RU")} до ${meta.stars.max.toLocaleString("ru-RU")} звёзд` : null;
-  const balance = nav.me?.balance ?? 0;
   const canBuy = userOk && !rangeErr && q.price != null && !q.loading;
 
-  return (
-    <div className={`frag ${kind}`}>
-      <div className="frag-hero band">
-        <span className={`frag-orb ${kind}`} aria-hidden="true">{kind === "stars" ? <StarIcon /> : <PremiumIcon />}</span>
-        <h1>{kind === "stars" ? "Telegram Stars" : "Telegram Premium"}</h1>
-        <p className="muted">{kind === "stars"
-          ? "Звёзды для подарков, реакций и оплаты в ботах. Приходят на аккаунт получателя через Fragment."
-          : "Подписка Premium в подарок: без рекламы, больше лимитов, эксклюзивные стикеры и реакции."}</p>
-      </div>
+  const popular = meta.stars.presets[1] ?? meta.stars.presets[0];
+  const perMonthMax = Math.max(0, ...meta.premium.periods.map((p) => p.price_usd / p.months));
+  const what = kind === "stars"
+    ? (quantity ? `${quantity.toLocaleString("ru-RU")} звёзд` : "Выберите количество")
+    : (quantity ? `Premium на ${monthsLabel(quantity)}` : "Выберите срок");
 
+  return (
+    <div className={`fx ${kind}`}>
       {meta.stars.enabled && meta.premium.enabled && (
-        <div className="segment band" role="tablist">
-          <button role="tab" aria-selected={kind === "stars"} className={kind === "stars" ? "on" : ""} onClick={() => { haptic("select"); setKind("stars"); }}>Stars</button>
-          <button role="tab" aria-selected={kind === "premium"} className={kind === "premium" ? "on" : ""} onClick={() => { haptic("select"); setKind("premium"); }}>Premium</button>
+        <div className="fx-switch band" role="tablist">
+          {(["stars", "premium"] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""}
+              onClick={() => { haptic("select"); setKind(k); }}>
+              {k === "stars" ? <StarIcon small /> : <PremiumIcon small />}{k === "stars" ? "Stars" : "Premium"}
+            </button>
+          ))}
         </div>
       )}
 
-      <section className="band">
-        <label className="field">Кому отправить
-          <div className="frag-user">
-            <span aria-hidden="true">@</span>
-            <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="text" />
-            {meta.own_username && clean(recipient) !== meta.own_username && (
-              <button className="chip" onClick={() => setRecipient(meta.own_username!)}>Себе</button>
-            )}
+      <div className="band">
+        <div className={`fx-hero ${kind}`}>
+          <i className="fx-spark s1" /><i className="fx-spark s2" /><i className="fx-spark s3" /><i className="fx-spark s4" /><i className="fx-spark s5" />
+          <span className="fx-orb" aria-hidden="true">{kind === "stars" ? <StarIcon big /> : <PremiumIcon big />}</span>
+          <div className="fx-hero-txt">
+            <h1>{kind === "stars" ? "Telegram Stars" : "Telegram Premium"}</h1>
+            <p>{kind === "stars"
+              ? "Для подарков, реакций и оплаты в ботах. Приходят на аккаунт за пару минут."
+              : "Без рекламы, больше лимитов, эксклюзивные стикеры и реакции. Дарится на любой аккаунт."}</p>
           </div>
-        </label>
-        {recipient && !userOk && <p className="small neg">Username: латиница, цифры и _, от 4 до 32 символов</p>}
+        </div>
+      </div>
+
+      <section className="band fx-card">
+        <div className="fx-label">Кому</div>
+        <div className={`fx-user ${recipient && !userOk ? "bad" : ""}`}>
+          <span aria-hidden="true">@</span>
+          <input value={recipient} onChange={(e) => setRecipient(e.target.value)} placeholder="username получателя" autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="text" />
+          {meta.own_username && clean(recipient) !== meta.own_username && (
+            <button className="fx-self" onClick={() => { haptic("select"); setRecipient(meta.own_username!); }}>Себе</button>
+          )}
+        </div>
+        {recipient && !userOk && <p className="small neg">Латиница, цифры и _, от 4 до 32 символов</p>}
         {!meta.own_username && !recipient && <p className="small muted">У вашего аккаунта нет username — укажите получателя.</p>}
       </section>
 
       {kind === "stars" ? (
-        <section className="band">
-          <h2 className="frag-h">Количество</h2>
-          <div className="frag-grid">
-            {meta.stars.prices.map((p) => (
-              <button key={p.quantity} className={`frag-pack ${!isCustom && qty === p.quantity ? "on" : ""}`}
-                onClick={() => { haptic("select"); setQty(p.quantity); setCustom(""); }}>
-                <span className="frag-pack-n"><StarIcon small />{p.quantity.toLocaleString("ru-RU")}</span>
-                <span className="muted small">{money(p.price_usd)}</span>
-              </button>
-            ))}
+        <section className="band fx-card">
+          <div className="fx-label">Сколько звёзд</div>
+          <div className="fx-packs">
+            {meta.stars.prices.map((p) => {
+              const on = !isCustom && qty === p.quantity;
+              const tier = p.quantity >= 1000 ? 3 : p.quantity >= 250 ? 2 : 1;
+              return (
+                <button key={p.quantity} className={`fx-pack ${on ? "on" : ""}`}
+                  onClick={() => { haptic("select"); setQty(p.quantity); setCustom(""); }}>
+                  {p.quantity === popular && <span className="fx-badge">Хит</span>}
+                  <span className={`fx-stack t${tier}`} aria-hidden="true">{Array.from({ length: tier }, (_, i) => <StarIcon key={i} small />)}</span>
+                  <b>{p.quantity.toLocaleString("ru-RU")}</b>
+                  <span className="fx-price">{money(p.price_usd)}</span>
+                </button>
+              );
+            })}
           </div>
-          <label className="field">Своё количество
-            <input inputMode="numeric" placeholder={`от ${meta.stars.min} до ${meta.stars.max.toLocaleString("ru-RU")}`} value={custom}
+          <div className={`fx-custom ${isCustom ? "on" : ""}`}>
+            <StarIcon small />
+            <input inputMode="numeric" placeholder={`Своё: от ${meta.stars.min} до ${meta.stars.max.toLocaleString("ru-RU")}`} value={custom}
               onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 7))} />
-          </label>
+            {isCustom && !rangeErr && q.price != null && <span className="fx-price">{money(q.price)}</span>}
+          </div>
           {rangeErr && <p className="small neg">{rangeErr}</p>}
         </section>
       ) : (
-        <section className="band">
-          <h2 className="frag-h">Срок подписки</h2>
+        <section className="band fx-card">
+          <div className="fx-label">Срок подписки</div>
           {meta.premium.periods.length === 0 ? <p className="muted">Сейчас нет доступных сроков.</p> : (
-            <div className="frag-periods">
-              {meta.premium.periods.map((p) => (
-                <button key={p.months} className={`frag-period ${months === p.months ? "on" : ""}`} onClick={() => { haptic("select"); setMonths(p.months); }}>
-                  <b>{monthsLabel(p.months)}</b>
-                  <span>{money(p.price_usd)}</span>
-                  <span className="muted small">{money(p.price_usd / p.months)} в месяц</span>
-                </button>
-              ))}
+            <div className="fx-periods">
+              {meta.premium.periods.map((p) => {
+                const per = p.price_usd / p.months;
+                const save = perMonthMax > 0 ? Math.round((1 - per / perMonthMax) * 100) : 0;
+                return (
+                  <button key={p.months} className={`fx-period ${months === p.months ? "on" : ""}`} onClick={() => { haptic("select"); setMonths(p.months); }}>
+                    {save >= 5 && <span className="fx-badge">−{save}%</span>}
+                    <b>{p.months}</b>
+                    <span className="fx-unit">{p.months === 1 ? "месяц" : p.months >= 2 && p.months <= 4 ? "месяца" : "месяцев"}</span>
+                    <span className="fx-price">{money(p.price_usd)}</span>
+                    <span className="fx-per">{money(per)} / мес</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </section>
       )}
 
-      <section className="band">
-        <dl className="specs">
-          <div><dt>Итого</dt><dd>{q.loading ? "…" : q.price != null ? money(q.price) : "—"}</dd></div>
-          {q.kzt != null && <div><dt>В тенге</dt><dd>≈ {kzt(q.kzt)}</dd></div>}
-          {q.rate != null && <div><dt>Курс</dt><dd>1 $ = {q.rate.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₸</dd></div>}
-          <div><dt>Ваш баланс</dt><dd>{money(balance)}</dd></div>
-        </dl>
-        {q.err && !rangeErr && <div className="alert">{q.err}</div>}
-        <button className="btn wide frag-buy" disabled={!canBuy} onClick={() => { haptic("light"); setConfirm(true); }}>
-          {q.price != null ? `Купить за ${money(q.price)}` : "Выберите вариант"}
-        </button>
-        <p className="small muted">Оплата с баланса HolyMarket. Если отправить не получится, деньги вернутся на баланс автоматически.</p>
-      </section>
+      {q.err && !rangeErr && <div className="band"><div className="alert">{q.err}</div></div>}
+
+      <p className="band small muted fx-note">Оплата с баланса HolyMarket. Если отправить не получится, деньги сразу вернутся на баланс.</p>
 
       {history && history.length > 0 && (
         <>
@@ -140,8 +157,20 @@ export function StarsScreen({ nav, initial, active }: { nav: Nav; initial: FragK
         </>
       )}
 
+      <div className="fx-bar">
+        <div className="fx-bar-in">
+          <div className="fx-sum">
+            <span>{what}{userOk ? ` · @${user}` : ""}</span>
+            <b>{q.loading ? "…" : q.price != null ? money(q.price) : "—"}</b>
+          </div>
+          <button className="fx-buy" disabled={!canBuy} onClick={() => { haptic("light"); setConfirm(true); }}>
+            Купить
+          </button>
+        </div>
+      </div>
+
       {confirm && q.price != null && (
-        <Confirm nav={nav} kind={kind} recipient={user} quantity={quantity} price={q.price} kztSum={q.kzt}
+        <Confirm nav={nav} kind={kind} recipient={user} quantity={quantity} price={q.price}
           onClose={() => setConfirm(false)} onPrice={q.setPrice} onDone={loadHistory} />
       )}
     </div>
@@ -150,8 +179,6 @@ export function StarsScreen({ nav, initial, active }: { nav: Nav; initial: FragK
 
 function useFragQuote(kind: FragKind, quantity: number, enabled: boolean) {
   const [price, setPrice] = useState<number | null>(null);
-  const [kztSum, setKzt] = useState<number | null>(null);
-  const [rate, setRate] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const seq = useRef(0);
@@ -161,19 +188,19 @@ function useFragQuote(kind: FragKind, quantity: number, enabled: boolean) {
     setLoading(true); setErr(null);
     const t = setTimeout(async () => {
       try {
-        const r = await api<{ price_usd: number; kzt: number | null; kzt_per_usd: number | null }>("/fragment/quote", { method: "POST", body: { kind, quantity } });
-        if (my === seq.current) { setPrice(r.price_usd); setKzt(r.kzt); setRate(r.kzt_per_usd); }
+        const r = await api<{ price_usd: number }>("/fragment/quote", { method: "POST", body: { kind, quantity } });
+        if (my === seq.current) setPrice(r.price_usd);
       } catch (e) {
-        if (my === seq.current) { setPrice(null); setKzt(null); setErr((e as ApiError).message); }
+        if (my === seq.current) { setPrice(null); setErr((e as ApiError).message); }
       } finally { if (my === seq.current) setLoading(false); }
     }, 300);
     return () => clearTimeout(t);
   }, [kind, quantity, enabled]);
-  return { price, kzt: kztSum, rate, err, loading, setPrice };
+  return { price, err, loading, setPrice };
 }
 
-function Confirm({ nav, kind, recipient, quantity, price, kztSum, onClose, onPrice, onDone }: {
-  nav: Nav; kind: FragKind; recipient: string; quantity: number; price: number; kztSum: number | null;
+function Confirm({ nav, kind, recipient, quantity, price, onClose, onPrice, onDone }: {
+  nav: Nav; kind: FragKind; recipient: string; quantity: number; price: number;
   onClose: () => void; onPrice: (p: number) => void; onDone: () => void;
 }) {
   const key = useRef(newKey());
@@ -220,7 +247,7 @@ function Confirm({ nav, kind, recipient, quantity, price, kztSum, onClose, onPri
     <Sheet open onClose={() => !busy && onClose()} title="Подтверждение"
       footer={stage === "done"
         ? <button className="btn wide" onClick={onClose}>Готово</button>
-        : <button className="btn wide" disabled={busy || !enough} onClick={pay}>
+        : <button className={`btn wide fx-pay ${kind}`} disabled={busy || !enough} onClick={pay}>
           {stage === "paying" ? "Оплачиваем…" : stage === "waiting" ? "Отправляем…" : `Оплатить ${money(price)}`}
         </button>}>
       <div className="frag-confirm">
@@ -230,7 +257,6 @@ function Confirm({ nav, kind, recipient, quantity, price, kztSum, onClose, onPri
       </div>
       <dl className="specs">
         <div><dt>Сумма</dt><dd>{money(price)}</dd></div>
-        {kztSum != null && <div><dt>В тенге</dt><dd>≈ {kzt(kztSum)}</dd></div>}
         <div><dt>Баланс после оплаты</dt><dd className={enough ? "" : "neg"}>{money(balance - price)}</dd></div>
         {order && <div><dt>Статус</dt><dd><span className={`status ${FRAG_CLASS[order.status]}`}>{order.status_text}</span></dd></div>}
       </dl>
@@ -263,8 +289,8 @@ export function FragList({ items }: { items: FragOrder[] }) {
   );
 }
 
-export function StarIcon({ small }: { small?: boolean }) {
-  const s = small ? 16 : 40;
+export function StarIcon({ small, big }: { small?: boolean; big?: boolean }) {
+  const s = small ? 16 : big ? 64 : 40;
   const id = useId();
   return (
     <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
@@ -274,8 +300,8 @@ export function StarIcon({ small }: { small?: boolean }) {
   );
 }
 
-export function PremiumIcon({ small }: { small?: boolean }) {
-  const s = small ? 16 : 40;
+export function PremiumIcon({ small, big }: { small?: boolean; big?: boolean }) {
+  const s = small ? 16 : big ? 64 : 40;
   const id = useId();
   return (
     <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
