@@ -1291,10 +1291,7 @@ img.cat-img { position: absolute; left: 0; top: 0; width: 100%; height: 135%; ob
 .hub-soc b { font-size: 13px; font-weight: 700; }
 .hub-card.smm.has-lanes::after, .hub-card.gifts.has-lanes::after { background: linear-gradient(180deg, rgba(10, 5, 20, 0.15) 0%, transparent 35%, rgba(10, 5, 20, 0.92) 100%); }
 
-/* «Аккаунты»: games / social switch */
-.acc-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 2px 0 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
-.acc-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; border-radius: 14px; font-size: 14px; font-weight: 700; color: var(--muted); transition: background 0.2s, color 0.2s, transform 0.15s var(--ease); }
-.acc-seg button:active { transform: scale(0.97); }
-.acc-seg button.on { color: var(--sheet); background: var(--ink); box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.4); }
-.acc-seg button i { font-style: normal; font-size: 11px; font-weight: 700; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: rgba(127, 127, 127, 0.16); }
-.acc-seg button.on i { background: rgba(127, 127, 127, 0.3); }
+/* «Аккаунты»: two big cards — games and social */
+.acc-pick .hub-card { min-height: 214px; }
+.hub-card.social.has-lanes { background: radial-gradient(120% 90% at 85% 0%, #0ea5e9 0%, transparent 55%), radial-gradient(90% 80% at 10% 100%, #7c3aed 0%, transparent 60%), linear-gradient(160deg, #0d1b2e, #0a0a1c); }
+.hub-card.social.has-lanes::after { background: linear-gradient(180deg, rgba(5, 10, 20, 0.15) 0%, transparent 35%, rgba(5, 10, 20, 0.92) 100%); }

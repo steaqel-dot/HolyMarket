@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type Meta } from "../api";
-import { categoryBg } from "../categoryBg";
+import { categoryBg, catThumb } from "../categoryBg";
 import { haptic } from "../tg";
 import { CatScene } from "../ui/CatScene";
 
@@ -32,36 +32,81 @@ const TAGLINE: Record<string, string> = {
 };
 
 type Group = "games" | "social";
-let lastGroup: Group = "games";
 
-/** "Аккаунты": game and social accounts, every platform as a living card that opens its catalog. */
-export function Accounts({ nav, group: initial }: { nav: Nav; group?: Group }) {
-  const [group, setGroupState] = useState<Group>(initial ?? lastGroup);
-  const setGroup = (g: Group) => { haptic("select"); lastGroup = g; setGroupState(g); };
+// Social tiles on the «Соцсети» card: own glyphs and colours, no brand logos.
+const SOCIAL_TILE: Record<string, { g: string; c: [string, string] }> = {
+  telegram: { g: "✈", c: ["#3aa9f5", "#1d7fd8"] }, discord: { g: "☺", c: ["#818cf8", "#4f46e5"] },
+  tiktok: { g: "♪", c: ["#22d3ee", "#f43f5e"] }, instagram: { g: "◎", c: ["#f7a541", "#d62f8a"] },
+  chatgpt: { g: "✦", c: ["#34d399", "#059669"] }, gifts: { g: "★", c: ["#fbbf24", "#ea580c"] },
+  vpn: { g: "⛨", c: ["#2dd4bf", "#0f766e"] },
+};
+
+/** "Аккаунты": first a choice of two big cards, then the platforms of that group. */
+export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
   const all = nav.meta?.categories ?? [];
-  const inGroup = all.filter((c) => (c.group ?? "games") === group);
-  // Steam (games) or Telegram (social) first and full width, then the rest two per row.
-  const lead = group === "games" ? "steam" : "telegram";
-  const cats = [...inGroup.filter((c) => c.slug === lead), ...inGroup.filter((c) => c.slug !== lead)];
-  const nGames = all.filter((c) => (c.group ?? "games") === "games").length;
-  const nSocial = all.length - nGames;
-  return (
-    <div className="accounts">
-      <section className="band hero">
-        <h1>Аккаунты</h1>
-        <p className="muted">Проверенные аккаунты с гарантией. Данные для входа — сразу после оплаты.</p>
-      </section>
-      <div className="band">
-        <div className="acc-seg" role="tablist">
-          <button role="tab" aria-selected={group === "games"} className={group === "games" ? "on" : ""} onClick={() => setGroup("games")}>
-            Игровые аккаунты{nGames ? <i>{nGames}</i> : null}
+  const games = all.filter((c) => (c.group ?? "games") === "games");
+  const social = all.filter((c) => c.group === "social");
+  if (!group) {
+    const open = (g: Group) => () => { haptic("light"); nav.push({ name: "accounts", group: g }); };
+    const covers = ["steam", "fortnite", "riot"].map((s) => catThumb(s)).filter((x): x is string => !!x);
+    const list = social.length ? social : [];
+    const lanes = list.length >= 3 ? Array.from({ length: 4 }, (_, li) => {
+      const k = (li * 2) % list.length; const l = [...list.slice(k), ...list.slice(0, k)]; return li % 2 ? l.reverse() : l;
+    }) : null;
+    return (
+      <div className="accounts">
+        <section className="band hero">
+          <h1>Аккаунты</h1>
+          <p className="muted">Проверенные аккаунты с гарантией. Данные для входа — сразу после оплаты.</p>
+        </section>
+        <div className="band hub-cards acc-pick">
+          <button className="hub-card acc" onClick={open("games")}>
+            <div className="hub-art" aria-hidden="true">
+              {covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />)}
+            </div>
+            <div className="hub-txt">
+              <b>Игровые аккаунты</b>
+              <span>{games.length ? `${games.length} платформ · ` : ""}Steam, Fortnite, Valorant и другие</span>
+            </div>
+            <span className="hub-go" aria-hidden="true">›</span>
           </button>
-          <button role="tab" aria-selected={group === "social"} className={group === "social" ? "on" : ""} onClick={() => setGroup("social")}>
-            Соцсети{nSocial ? <i>{nSocial}</i> : null}
+          <button className="hub-card social has-lanes" onClick={open("social")}>
+            <div className="hub-art" aria-hidden="true">
+              {lanes && (
+                <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{lanes.map((lane, li) => (
+                  <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[40, 52, 36, 58][li]}s` }}>
+                    {[...lane, ...lane, ...lane, ...lane].map((c, i) => {
+                      const t = SOCIAL_TILE[c.slug] ?? { g: c.mark, c: ["#64748b", "#334155"] };
+                      return (
+                        <span key={i} className="hub-soc" style={{ background: `linear-gradient(135deg, ${t.c[0]}, ${t.c[1]})` }}>
+                          <i>{t.g}</i><b>{c.title}</b>
+                        </span>
+                      );
+                    })}
+                  </div></div>))}</div></div>
+              )}
+            </div>
+            <div className="hub-txt">
+              <b>Соцсети</b>
+              <span>Telegram, Discord, TikTok, ChatGPT и другие</span>
+            </div>
+            <span className="hub-go" aria-hidden="true">›</span>
           </button>
         </div>
       </div>
-      <div className="acc-grid v3 band" key={group}>
+    );
+  }
+  const inGroup = group === "games" ? games : social;
+  // Steam (games) or Telegram (social) first and full width, then the rest two per row.
+  const lead = group === "games" ? "steam" : "telegram";
+  const cats = [...inGroup.filter((c) => c.slug === lead), ...inGroup.filter((c) => c.slug !== lead)];
+  return (
+    <div className="accounts">
+      <section className="band hero">
+        <h1>{group === "games" ? "Игровые аккаунты" : "Соцсети"}</h1>
+        <p className="muted">{group === "games" ? "Аккаунты игр и лаунчеров" : "Аккаунты соцсетей, нейросетей и сервисов"} с гарантией. Данные для входа — сразу после оплаты.</p>
+      </section>
+      <div className="acc-grid v3 band">
         {cats.length === 0
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="acc-card sk" />)
           : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === lead} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}

@@ -25,7 +25,7 @@ const TopUp = lazy(() => import("./screens/TopUp"));
 
 export type Route =
   | { name: "home" }
-  | { name: "accounts" }
+  | { name: "accounts"; group?: "games" | "social" }
   | { name: "catalog"; cat: string; q?: string }
   | { name: "search" }
   | { name: "hub" }
@@ -154,7 +154,7 @@ export function App() {
 function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
   switch (r.name) {
     case "home": return <Home nav={nav} active={active} />;
-    case "accounts": return <Accounts nav={nav} />;
+    case "accounts": return <Accounts key={r.group ?? "pick"} nav={nav} group={r.group} />;
     case "catalog": return <Catalog nav={nav} active={active} initial={r.cat} initialQ={r.q} />;
     case "search": return <SearchScreen nav={nav} active={active} />;
     case "hub": return <Hub nav={nav} active={active} />;
