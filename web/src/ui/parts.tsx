@@ -14,6 +14,7 @@ export const ICONS = {
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H5a1 1 0 01-1-1V7zm0 0V6a2 2 0 012-2h10M16 13h.01",
   plus: "M12 5v14M5 12h14",
+  trend: "M3 17l6-6 4 4 8-8M15 7h6v6",
   key: "M15 7a3 3 0 11-2.8 4H4v3h3v-2h2",
   coin: "M12 21a9 9 0 110-18 9 9 0 010 18zm0-13v8m-2.5-6h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4",
 } as const;

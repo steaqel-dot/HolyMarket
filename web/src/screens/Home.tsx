@@ -7,6 +7,7 @@ import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
+import { smmMeta } from "../smm";
 import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
 
@@ -81,6 +82,8 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const [rent, setRent] = useState<RentMeta | null>(null);
   useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
   const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
+  const [smmOn, setSmmOn] = useState(false);
+  useEffect(() => { if (active) smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {}); }, [active, nav.me?.isAdmin]);
 
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
@@ -161,6 +164,13 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
               <span className="open-pill">ОТКРЫТЬ</span>
             </button>
           ))}
+          {smmOn && (
+            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
+              <span className="glist-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
+              <span className="glist-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
+              <span className="open-pill">ОТКРЫТЬ</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
