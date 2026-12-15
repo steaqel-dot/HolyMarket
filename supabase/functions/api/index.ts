@@ -34,6 +34,8 @@ const UUID = "([0-9a-f-]{36})";
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
   const url = new URL(req.url);
+  // The app pins the function next to the database (see web/src/api.ts); not a real parameter.
+  url.searchParams.delete("forceFunctionRegion");
   const path = routePath(url);
   const m = req.method;
   let match: RegExpMatchArray | null;
