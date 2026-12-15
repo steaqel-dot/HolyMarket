@@ -19,10 +19,16 @@ import { notifyAdmins, notifyUser } from "./notify.ts";
 import * as smo from "./autosmo.ts";
 import { SmoError } from "./autosmo.ts";
 
-export const PLATFORMS = ["telegram", "instagram", "tiktok", "youtube"] as const;
+export const PLATFORMS = [
+  "telegram", "instagram", "tiktok", "youtube", "facebook", "x", "threads", "vk", "max", "whatsapp", "twitch", "kick",
+  "spotify", "soundcloud", "rutube", "linkedin", "reddit", "pinterest", "web",
+] as const;
 export type Platform = typeof PLATFORMS[number];
 export const PLATFORM_TITLE: Record<Platform, string> = {
-  telegram: "Telegram", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube",
+  telegram: "Telegram", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook", x: "X (Twitter)",
+  threads: "Threads", vk: "ВКонтакте", max: "MAX", whatsapp: "WhatsApp", twitch: "Twitch", kick: "Kick",
+  spotify: "Spotify", soundcloud: "SoundCloud", rutube: "Rutube", linkedin: "LinkedIn", reddit: "Reddit",
+  pinterest: "Pinterest", web: "Сайты",
 };
 
 /** Only services that need nothing but link + quantity are sold. */
@@ -91,21 +97,66 @@ function unsellable(s: ServiceRow, cfg: SmmConfig): string | null {
 
 // ------------------------------------------------------------- helpers
 
+// Order matters: Threads before Instagram, Rutube before YouTube.
+const PLATFORM_RE: [string, RegExp][] = [
+  ["telegram", /telegram|телеграм/],
+  ["threads", /\bthreads\b/],
+  ["instagram", /instagram|инстаграм/],
+  ["tiktok", /tik ?tok|тикток/],
+  ["rutube", /rutube|рутуб/],
+  ["youtube", /youtube|ютуб/],
+  ["facebook", /facebook|фейсбук/],
+  ["x", /twitter|\(x\)/],
+  ["vk", /\bvk\b|vk\.com|вконтакте/],
+  ["max", /max\.ru/],
+  ["whatsapp", /whatsapp/],
+  ["twitch", /twitch/],
+  ["kick", /\bkick\b/],
+  ["spotify", /spotify/],
+  ["soundcloud", /soundcloud/],
+  ["linkedin", /linkedin/],
+  ["reddit", /reddit/],
+  ["pinterest", /pinterest/],
+  ["web", /website traffic|ai traffic|linktree/],
+];
+
+/** Platform by the supplier category first, the service name only as a fallback. */
 export function platformOf(category: string, name: string): string {
-  const t = `${category} ${name}`.toLowerCase();
-  if (/telegram|телеграм/.test(t)) return "telegram";
-  if (/instagram|инстаграм/.test(t)) return "instagram";
-  if (/tik ?tok|тикток/.test(t)) return "tiktok";
-  if (/youtube|ютуб/.test(t)) return "youtube";
+  for (const t of [category.toLowerCase(), name.toLowerCase()]) {
+    for (const [p, re] of PLATFORM_RE) if (re.test(t)) return p;
+  }
   return "other";
 }
 
+// Base domains; subdomains of them are accepted too. "web" takes any public site.
 const HOSTS: Record<Platform, string[]> = {
   telegram: ["t.me", "telegram.me", "telegram.dog"],
-  instagram: ["instagram.com", "www.instagram.com", "m.instagram.com"],
-  tiktok: ["tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
-  youtube: ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"],
+  instagram: ["instagram.com"],
+  tiktok: ["tiktok.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  facebook: ["facebook.com", "fb.com", "fb.watch"],
+  x: ["x.com", "twitter.com"],
+  threads: ["threads.net", "threads.com"],
+  vk: ["vk.com", "vk.ru", "vkvideo.ru"],
+  max: ["max.ru"],
+  whatsapp: ["whatsapp.com", "wa.me"],
+  twitch: ["twitch.tv"],
+  kick: ["kick.com"],
+  spotify: ["spotify.com", "spotify.link"],
+  soundcloud: ["soundcloud.com"],
+  rutube: ["rutube.ru"],
+  linkedin: ["linkedin.com"],
+  reddit: ["reddit.com", "redd.it"],
+  pinterest: ["pinterest.com", "pin.it", "pinterest.ru"],
+  web: [],
 };
+
+function hostOk(host: string, platform: Platform): boolean {
+  if (platform === "web") {
+    return host.includes(".") && !/^[\d.]+$/.test(host) && !host.includes(":") && !/(^|\.)(localhost|local|internal)$/.test(host);
+  }
+  return HOSTS[platform].some((d) => host === d || host.endsWith(`.${d}`));
+}
 
 /** Normalises the buyer's link and checks it belongs to the platform. */
 export function normalizeLink(raw: unknown, platform: Platform): string {
@@ -116,8 +167,8 @@ export function normalizeLink(raw: unknown, platform: Platform): string {
   let u: URL;
   try { u = new URL(s); } catch { throw new HttpError(400, "bad_link", "Ссылка некорректна"); }
   const host = u.hostname.toLowerCase();
-  if (!HOSTS[platform].includes(host) || u.username || u.password || u.port) {
-    throw new HttpError(400, "bad_link", `Нужна ссылка на ${PLATFORM_TITLE[platform]}`);
+  if (!hostOk(host, platform) || u.username || u.password || u.port) {
+    throw new HttpError(400, "bad_link", `Нужна ссылка на ${platform === "web" ? "сайт" : PLATFORM_TITLE[platform]}`);
   }
   if (u.pathname.replace(/\/+$/, "") === "" && !u.search) throw new HttpError(400, "bad_link", "Ссылка должна вести на профиль, канал или публикацию");
   u.protocol = "https:";

@@ -132,7 +132,7 @@ Deno.test({ name: "autosmo flow", sanitizeOps: false, sanitizeResources: false }
     assertEquals(r.status, 200);
     assertEquals(r.body.total, 7);
     assertEquals(await sql("select string_agg(service_id||':'||platform, ',' order by service_id) from smm_services"),
-      "101:telegram,102:telegram,201:instagram,202:instagram,301:tiktok,401:youtube,501:other");
+      "101:telegram,102:telegram,201:instagram,202:instagram,301:tiktok,401:youtube,501:spotify");
     assertEquals((await call(ADMIN, "PUT", "/admin/smm/services/102", { hidden: true })).status, 200);
     catalog = catalog.filter((s) => s.service !== 401);
     catalog[0] = { ...catalog[0], rate: "1.60" };
@@ -151,7 +151,7 @@ Deno.test({ name: "autosmo flow", sanitizeOps: false, sanitizeResources: false }
   await t.step("buyer catalogue: only link+quantity services, retail = rate + markup", async () => {
     const m = await call(BUYER, "GET", "/smm/meta");
     assertEquals(m.body.enabled, true);
-    assertEquals(m.body.platforms.map((p: { id: string; count: number }) => `${p.id}:${p.count}`).join(","), "telegram:1,instagram:1,tiktok:1,youtube:0");
+    assertEquals(m.body.platforms.filter((p: { id: string; count: number }) => ["telegram", "instagram", "tiktok", "youtube"].includes(p.id)).map((p: { id: string; count: number }) => `${p.id}:${p.count}`).join(","), "telegram:1,instagram:1,tiktok:1,youtube:0");
     const s = await call(BUYER, "GET", "/smm/services?platform=instagram");
     assertEquals(s.body.services.length, 1); // custom comments are not sold
     assertEquals(s.body.services[0].per1000, 1.17); // 0.90 * 1.3

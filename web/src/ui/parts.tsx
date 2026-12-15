@@ -5,6 +5,7 @@ import { money, useMoney } from "../money";
 
 export const ICONS = {
   home: "M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-8z",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   search: "M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7",
   bag: "M6 7h12l-1 13H7L6 7zm3 0a3 3 0 016 0",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 8a7 7 0 0114 0",

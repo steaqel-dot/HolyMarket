@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type Meta } from "../api";
-import { categoryBg } from "../categoryBg";
+import { categoryBg, catThumb } from "../categoryBg";
 import { haptic } from "../tg";
 import { CatScene } from "../ui/CatScene";
 
@@ -23,24 +23,93 @@ const TAGLINE: Record<string, string> = {
   "escape-from-tarkov": "Издания, уровни, рубли",
   socialclub: "GTA V и RDR 2",
   warface: "Донат-оружие и ранги",
-  discord: "Аккаунты и серверы",
+  discord: "Nitro, бусты, старые аккаунты",
+  tiktok: "Подписчики, монеты, эфиры",
+  instagram: "Подписчики, старые аккаунты",
+  chatgpt: "Plus, Pro, автопродление",
+  gifts: "Музыка, кино и другие подписки",
+  vpn: "Оплаченные VPN-подписки",
 };
 
-/** "Аккаунты": every platform as a living card that opens its catalog. */
-export function Accounts({ nav }: { nav: Nav }) {
-  // Steam first (full width), then the rest two per row.
+type Group = "games" | "social";
+
+// Social tiles on the «Соцсети» card: own glyphs and colours, no brand logos.
+const SOCIAL_TILE: Record<string, { g: string; c: [string, string] }> = {
+  telegram: { g: "✈", c: ["#3aa9f5", "#1d7fd8"] }, discord: { g: "☺", c: ["#818cf8", "#4f46e5"] },
+  tiktok: { g: "♪", c: ["#22d3ee", "#f43f5e"] }, instagram: { g: "◎", c: ["#f7a541", "#d62f8a"] },
+  chatgpt: { g: "✦", c: ["#34d399", "#059669"] }, gifts: { g: "★", c: ["#fbbf24", "#ea580c"] },
+  vpn: { g: "⛨", c: ["#2dd4bf", "#0f766e"] },
+};
+
+/** "Аккаунты": first a choice of two big cards, then the platforms of that group. */
+export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
   const all = nav.meta?.categories ?? [];
-  const cats = [...all.filter((c) => c.slug === "steam"), ...all.filter((c) => c.slug !== "steam")];
+  const games = all.filter((c) => (c.group ?? "games") === "games");
+  const social = all.filter((c) => c.group === "social");
+  if (!group) {
+    const open = (g: Group) => () => { haptic("light"); nav.push({ name: "accounts", group: g }); };
+    const covers = ["steam", "fortnite", "riot"].map((s) => catThumb(s)).filter((x): x is string => !!x);
+    const list = social.length ? social : [];
+    const lanes = list.length >= 3 ? Array.from({ length: 4 }, (_, li) => {
+      const k = (li * 2) % list.length; const l = [...list.slice(k), ...list.slice(0, k)]; return li % 2 ? l.reverse() : l;
+    }) : null;
+    return (
+      <div className="accounts">
+        <section className="band hero">
+          <h1>Аккаунты</h1>
+          <p className="muted">Проверенные аккаунты с гарантией. Данные для входа — сразу после оплаты.</p>
+        </section>
+        <div className="band hub-cards acc-pick">
+          <button className="hub-card acc" onClick={open("games")}>
+            <div className="hub-art" aria-hidden="true">
+              {covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />)}
+            </div>
+            <div className="hub-txt">
+              <b>Игровые аккаунты</b>
+              <span>{games.length ? `${games.length} платформ · ` : ""}Steam, Fortnite, Valorant и другие</span>
+            </div>
+            <span className="hub-go" aria-hidden="true">›</span>
+          </button>
+          <button className="hub-card social has-lanes" onClick={open("social")}>
+            <div className="hub-art" aria-hidden="true">
+              {lanes && (
+                <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{lanes.map((lane, li) => (
+                  <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[40, 52, 36, 58][li]}s` }}>
+                    {[...lane, ...lane, ...lane, ...lane].map((c, i) => {
+                      const t = SOCIAL_TILE[c.slug] ?? { g: c.mark, c: ["#64748b", "#334155"] };
+                      return (
+                        <span key={i} className="hub-soc" style={{ background: `linear-gradient(135deg, ${t.c[0]}, ${t.c[1]})` }}>
+                          <i>{t.g}</i><b>{c.title}</b>
+                        </span>
+                      );
+                    })}
+                  </div></div>))}</div></div>
+              )}
+            </div>
+            <div className="hub-txt">
+              <b>Соцсети</b>
+              <span>Telegram, Discord, TikTok, ChatGPT и другие</span>
+            </div>
+            <span className="hub-go" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+  const inGroup = group === "games" ? games : social;
+  // Steam (games) or Telegram (social) first and full width, then the rest two per row.
+  const lead = group === "games" ? "steam" : "telegram";
+  const cats = [...inGroup.filter((c) => c.slug === lead), ...inGroup.filter((c) => c.slug !== lead)];
   return (
     <div className="accounts">
       <section className="band hero">
-        <h1>Аккаунты</h1>
-        <p className="muted">Проверенные аккаунты {cats.length ? `${cats.length} платформ` : "популярных платформ"} с гарантией. Данные для входа — сразу после оплаты.</p>
+        <h1>{group === "games" ? "Игровые аккаунты" : "Соцсети"}</h1>
+        <p className="muted">{group === "games" ? "Аккаунты игр и лаунчеров" : "Аккаунты соцсетей, нейросетей и сервисов"} с гарантией. Данные для входа — сразу после оплаты.</p>
       </section>
       <div className="acc-grid v3 band">
         {cats.length === 0
           ? Array.from({ length: 6 }, (_, i) => <div key={i} className="acc-card sk" />)
-          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === "steam"} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
+          : cats.map((c, i) => <AccCard key={c.slug} c={c} wide={i === 0 && c.slug === lead} onOpen={() => { haptic("light"); nav.push({ name: "catalog", cat: c.slug }); }} />)}
       </div>
     </div>
   );
@@ -67,6 +136,13 @@ const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
   "wot-blitz": { obj: "shield", c1: "#d97706", c2: "#fcd34d" },
   "escape-from-tarkov": { obj: "crate", c1: "#78716c", c2: "#d6d3d1" },
   warface: { obj: "crate", c1: "#ea580c", c2: "#fdba74" },
+  // No 3D object for these: the drawn scene is used.
+  discord: { obj: "-", c1: "#6366f1", c2: "#a5b4fc" },
+  tiktok: { obj: "-", c1: "#0891b2", c2: "#f472b6" },
+  instagram: { obj: "-", c1: "#db2777", c2: "#f9a8d4" },
+  chatgpt: { obj: "-", c1: "#059669", c2: "#6ee7b7" },
+  gifts: { obj: "-", c1: "#ea580c", c2: "#fcd34d" },
+  vpn: { obj: "-", c1: "#0f766e", c2: "#5eead4" },
 };
 function lookOf(slug: string) {
   if (LOOK[slug]) return LOOK[slug];
@@ -106,7 +182,7 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
   const [run, setRun] = useState(false);
   const [seen, setSeen] = useState(false);
   const [count, setCount] = useState<number | null>(null);
-  const [objOk, setObjOk] = useState(true);
+  const [objOk, setObjOk] = useState(LOOK[c.slug]?.obj !== "-");
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => {
     const el = ref.current;
