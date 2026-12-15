@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type ListItem } from "../api";
 import { gradientOf } from "../format";
@@ -7,35 +7,72 @@ import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
 import { Icon, ICONS } from "../ui/parts";
+import { HitArt } from "../ui/HitArt";
+
+const HIT_PLATFORMS = 6;
+const HIT_EVERY = 6000;
+type HitData = { items: ListItem[] | null; min: number | null; err: string | null };
+const EMPTY: HitData = { items: null, min: null, err: null };
 
 const RENT_TITLE: Record<string, string> = { numbers: "Анонимные номера", usernames: "Юзернеймы", gifts: "Подарки" };
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const cats = nav.meta?.categories ?? [];
   const first = cats[0];
-  const [fresh, setFresh] = useState<ListItem[] | null>(null);
-  const [freshErr, setFreshErr] = useState<string | null>(null);
-  const [minPrice, setMinPrice] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!first) return;
-    setFresh(null); setFreshErr(null); setMinPrice(null);
-    api<{ items: ListItem[] }>(`/accounts/search?category=${first.slug}&sort=newest&page=1`)
-      .then((r) => setFresh(r.items))
-      .catch((e) => setFreshErr(e.message));
-    api<{ items: ListItem[] }>(`/accounts/search?category=${first.slug}&sort=cheap&page=1`)
-      .then((r) => setMinPrice(r.items[0]?.price ?? null))
+  const hitCats = cats.slice(0, HIT_PLATFORMS);
+  const [data, setData] = useState<Record<string, HitData>>({});
+  const asked = useRef(new Set<string>());
+  const load = (slug: string) => {
+    if (asked.current.has(slug)) return;
+    asked.current.add(slug);
+    const put = (p: Partial<HitData>) => setData((d) => ({ ...d, [slug]: { ...(d[slug] ?? EMPTY), ...p } }));
+    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=newest&page=1`)
+      .then((r) => put({ items: r.items }))
+      .catch((e) => { put({ err: e.message }); asked.current.delete(slug); });
+    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=cheap&page=1`)
+      .then((r) => put({ min: r.items[0]?.price ?? null }))
       .catch(() => {});
-  }, [first?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+
+  // The hit card turns through the first platforms on its own; a swipe or a
+  // tap pauses that for a while. Data for a platform loads just before it shows.
+  const [idx, setIdx] = useState(0);
+  const [prev, setPrev] = useState<number | null>(null);
+  const touched = useRef(0);
+  const go = (n: number) => {
+    if (!hitCats.length) return;
+    setPrev(idx); setIdx((n + hitCats.length) % hitCats.length);
+  };
+  useEffect(() => {
+    const cur = hitCats[idx], next = hitCats[(idx + 1) % Math.max(hitCats.length, 1)];
+    if (cur) load(cur.slug);
+    if (next) load(next.slug);
+  }, [idx, hitCats.map((c) => c.slug).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!active || hitCats.length < 2) return;
+    const t = setInterval(() => {
+      if (document.hidden || Date.now() - touched.current < 9000) return;
+      setIdx((i) => { setPrev(i); return (i + 1) % hitCats.length; });
+    }, HIT_EVERY);
+    return () => clearInterval(t);
+  }, [active, hitCats.length]);
+
+  const cur = hitCats[idx];
+  const curData = cur ? data[cur.slug] : undefined;
+  const hit = curData?.items?.length ? [...curData.items].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
+
+  // "Popular" stays on the first platform.
+  const firstItems = first ? data[first.slug]?.items ?? null : null;
+  const freshErr = first ? data[first.slug]?.err ?? null : null;
+  const byViews = firstItems ? [...firstItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
+  const popular = byViews ? byViews.slice(0, 10) : null;
+
+  const swipe = useRef<number | null>(null);
+  const swiped = useRef(false);
 
   const [rent, setRent] = useState<RentMeta | null>(null);
   useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
   const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
-
-  // Hit of the week: the most viewed lot among the fresh ones.
-  const byViews = fresh ? [...fresh].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
-  const hit = byViews?.[0] ?? null;
-  const popular = byViews ? byViews.slice(hit ? 1 : 0, 11) : null;
 
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
@@ -43,21 +80,38 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   return (
     <div className="home">
       <div className="band rise">
-        {!first || (!fresh && !freshErr) ? <div className="hit sk" aria-busy="true" />
+        {!cur ? <div className="hit sk" aria-busy="true" />
           : (
-            <div className="hit" role="button" tabIndex={0} style={{ background: gradientOf(first.slug, first.mark) }}
-              onClick={() => open(first.slug)} onKeyDown={(e) => e.key === "Enter" && open(first.slug)}>
-              {hit?.image && <img className="hit-img" src={hit.image} alt="" />}
-              <span className="hit-art" aria-hidden="true">{first.mark}</span>
-              <div className="hit-kicker">ХИТ НЕДЕЛИ · {first.title.toUpperCase()}</div>
-              <div className="hit-title">{`${first.title}-аккаунты\n${minPrice != null ? `от ${money(minPrice)}` : "с гарантией"}`}</div>
-              {hit && (
-                <button className="hit-strip" onClick={(e) => { e.stopPropagation(); openItem(hit.id); }}>
+            <div className="hit live" role="button" tabIndex={0}
+              onPointerDown={(e) => { swipe.current = e.clientX; swiped.current = false; touched.current = Date.now(); }}
+              onPointerUp={(e) => {
+                const dx = swipe.current == null ? 0 : e.clientX - swipe.current;
+                swipe.current = null;
+                if (Math.abs(dx) > 40) { swiped.current = true; haptic("select"); go(idx + (dx < 0 ? 1 : -1)); }
+              }}
+              onClick={() => { if (!swiped.current) open(cur.slug); }}
+              onKeyDown={(e) => e.key === "Enter" && open(cur.slug)}>
+              {prev != null && hitCats[prev] && prev !== idx && (
+                <div className="hit-layer" key={`p${prev}`}><HitArt slug={hitCats[prev].slug} mark={hitCats[prev].mark} /></div>
+              )}
+              <div className="hit-layer in" key={`c${idx}`}>
+                <HitArt slug={cur.slug} mark={cur.mark} />
+                {hit?.image && <img className="hit-img" src={hit.image} alt="" />}
+              </div>
+              <div className="hit-copy" key={`t${idx}`}>
+                <div className="hit-kicker">ХИТ НЕДЕЛИ · {cur.title.toUpperCase()}</div>
+                <div className="hit-title">{`Аккаунты ${cur.title}\n${curData?.min != null ? `от ${money(curData.min)}` : "с гарантией"}`}</div>
+              </div>
+              {hitCats.length > 1 && (
+                <div className="hit-dots" aria-hidden="true">{hitCats.map((c, i) => <i key={c.slug} className={i === idx ? "on" : ""} />)}</div>
+              )}
+              {hit ? (
+                <button className="hit-strip" key={`s${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(hit.id); }}>
                   <Mark mark={hit.mark} size={42} />
                   <span className="t"><b>{hit.title}</b><span>{hit.guarantee ? `Гарантия ${hit.guarantee}` : "Выдача сразу"}</span></span>
                   <span className="price-pill">{money(hit.price)}</span>
                 </button>
-              )}
+              ) : !curData?.err && !(curData?.items && curData.items.length === 0) && <div className="hit-strip sk-strip" aria-busy="true" />}
             </div>
           )}
       </div>
