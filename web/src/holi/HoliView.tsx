@@ -1,46 +1,36 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, type CSSProperties } from "react";
-import type { Holi, HoliOptions } from "./Holi";
-import type { Emotion, LookTarget } from "./types";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from "react";
+import { Holi, type HoliOptions } from "./Holi";
+import type { StateName } from "./types";
+import "./holi.css";
 
 export interface HoliViewProps extends HoliOptions {
-  emotion?: Emotion;
-  lookAt?: LookTarget;
   className?: string;
   style?: CSSProperties;
-  onReady?: (holi: Holi) => void;
+  /** Square size in px (or any CSS length). Defaults to filling the parent. */
+  size?: number | string;
+  state?: StateName;
+  onReady?: (h: Holi) => void;
 }
 
-/**
- * React wrapper. three.js and the character load lazily, so the rest of the app
- * does not pay for them until Holi is on screen.
- *
- *   const ref = useRef<Holi>(null);
- *   <HoliView ref={ref} emotion="happy" style={{ width: 220, height: 220 }} />
- *   ref.current?.play("wave");
- */
-export const HoliView = forwardRef<Holi | null, HoliViewProps>(function HoliView(props, ref) {
+/** React wrapper. The character itself is framework-free (see Holi.ts). */
+export const HoliView = forwardRef<Holi | null, HoliViewProps>(function HoliView(
+  { className, style, size, emotion, state, onReady, ...opts }, ref,
+) {
   const box = useRef<HTMLDivElement>(null);
-  const holi = useRef<Holi | null>(null);
-  const { emotion, lookAt, className, style, onReady, ...opts } = props;
-  useImperativeHandle(ref, () => holi.current!, []);
+  const [holi, setHoli] = useState<Holi | null>(null);
+  useImperativeHandle(ref, () => holi as Holi, [holi]);
 
   useEffect(() => {
-    let alive = true;
-    void import("./Holi").then(({ Holi }) => {
-      if (!alive || !box.current) return;
-      const h = new Holi(box.current, { fallbackSrc: `${import.meta.env.BASE_URL}holi/holi.webp`, ...opts });
-      holi.current = h;
-      if (emotion) h.setEmotion(emotion, { silent: true });
-      if (lookAt) h.lookAt(lookAt);
-      onReady?.(h);
-    });
-    return () => { alive = false; holi.current?.dispose(); holi.current = null; };
-    // options are read once; change behaviour through the instance
+    const h = new Holi(box.current!, { ...opts, emotion });
+    setHoli(h);
+    onReady?.(h);
+    return () => h.destroy();
+    // options are read once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => { if (holi && emotion && holi.emotion !== emotion) holi.setEmotion(emotion); }, [holi, emotion]);
+  useEffect(() => { if (holi && state) holi.setState(state); }, [holi, state]);
 
-  useEffect(() => { if (emotion) holi.current?.setEmotion(emotion); }, [emotion]);
-  useEffect(() => { if (lookAt) holi.current?.lookAt(lookAt); }, [lookAt]);
-
-  return <div ref={box} className={className} style={style} />;
+  const s = size === undefined ? undefined : typeof size === "number" ? `${size}px` : size;
+  return <div ref={box} className={`holi-box ${className ?? ""}`} style={{ width: s, height: s, ...style }} />;
 });

@@ -8,7 +8,7 @@ export default defineConfig({
   build: {
     target: "es2020",
     sourcemap: false,
-    // holi.html: standalone playground for the 3D mascot (src/holi); the app itself is index.html
+    // holi.html: standalone playground for the 2D mascot (src/holi); the app itself is index.html
     rollupOptions: { input: { main: "index.html", holi: "holi.html" } },
   },
 });

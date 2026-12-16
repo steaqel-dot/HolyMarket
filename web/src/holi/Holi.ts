@@ -1,465 +1,488 @@
-import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { HoliModel } from "./model";
-import { Animator } from "./animator";
+// Holi 2D — the living character: layers emotion → idle → gaze → animations → speech → blink,
+// smooths every channel, and redraws the SVG rig. One shared requestAnimationFrame for all
+// instances; offscreen or hidden instances do no work.
+import { ANIMATION_DEFS } from "./animations";
 import { EMOTION_DEFS } from "./emotions";
-import { shadowTexture } from "./textures";
-import { clamp, damp } from "./pose";
+import { NEUTRAL, clamp, copyPose, lerp, makePose, noise, tauOf } from "./pose";
+import { HoliRig } from "./rig";
 import {
-  ACTIONS, EMOTIONS, type ActionName, type ActionResult, type Emotion, type HoliCommand,
-  type HoliEvent, type LookTarget, type PlayOptions,
+  CHANNELS, type AnimationName, type Channel, type Emotion, type HoliCommand, type HoliEvent,
+  type LookTarget, type PlayOptions, type PlayResult, type Pose, type StateDef, type StateName,
 } from "./types";
 
+// ---------------------------------------------------------------- shared ticker
+type Tick = (dt: number, now: number) => void;
+const ticks = new Set<Tick>();
+let raf = 0, last = 0;
+function loop(now: number) {
+  const dt = Math.min(0.1, last ? (now - last) / 1000 : 1 / 60);
+  last = now;
+  ticks.forEach((t) => t(dt, now / 1000));
+  raf = ticks.size ? requestAnimationFrame(loop) : 0;
+  if (!raf) last = 0;
+}
+function addTick(t: Tick) { ticks.add(t); if (!raf) raf = requestAnimationFrame(loop); }
+function removeTick(t: Tick) { ticks.delete(t); }
+
+// ---------------------------------------------------------------- states (for an AI to switch between)
+export const STATE_DEFS: Record<string, StateDef> = {
+  idle: { emotion: "neutral", talking: false, idle: true, look: "pointer" },
+  listening: { emotion: "curious", talking: false, idle: false, look: "pointer" },
+  thinking: { emotion: "thinking", talking: false, idle: true, animation: "think" },
+  talking: { talking: true, idle: false, look: "front" },
+  sleeping: { emotion: "sleepy", talking: false, idle: true },
+  celebrating: { emotion: "excited", talking: false, idle: true, animation: "hello" },
+};
+export function defineState(name: string, def: StateDef) { STATE_DEFS[name] = def; }
+
 export interface HoliOptions {
-  /** React to pointer and taps. Default true. */
-  interactive?: boolean;
-  /** Autonomous idle behaviour (glances, posture changes, ambient actions). Default true. */
+  emotion?: Emotion;
+  /** Autonomous behaviour: blinks are always on; this adds ambient gestures and posture shifts. */
   idle?: boolean;
-  /** Initial gaze. Default "pointer". */
+  /** React to taps and hover. */
+  interactive?: boolean;
   look?: LookTarget;
-  /** Max device pixel ratio. Default 2 (iPhones report 3; 2 looks the same and costs half). */
-  maxPixelRatio?: number;
-  /** Image shown if WebGL is not available. */
-  fallbackSrc?: string;
-  /** Respect prefers-reduced-motion (calmer idle, no autonomous actions). Default true. */
+  /** Simplified drawing for 16–40 px (thicker lines, fewer details). Auto when undefined. */
+  compact?: boolean;
+  /** Respect prefers-reduced-motion (default true). */
   respectReducedMotion?: boolean;
-  /** Extra zoom: 1 frames the whole body with some air. */
-  zoom?: number;
+  label?: string;
 }
 
-type Listener = (data?: unknown) => void;
+interface Running {
+  id: number; name: string; def: (typeof ANIMATION_DEFS)[string];
+  t: number; loops: number; speed: number; priority: number; rnd: number;
+  fading: boolean; fadeT: number; resolve: (r: PlayResult) => void;
+}
+interface Waiting { name: string; opts: PlayOptions; until: number; resolve: (r: PlayResult) => void }
 
-/**
- * Holi — the HolyMarket mascot as a live 3D character.
- *
- *   const holi = new Holi(container);
- *   holi.setEmotion("happy");
- *   await holi.play("wave");
- *   holi.lookAt("pointer");
- *   holi.command({ emotion: "thinking", speak: "start" }); // what an AI layer will send
- */
 export class Holi {
   readonly el: HTMLElement;
-  private renderer?: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
-  private model?: HoliModel;
-  private anim = new Animator();
-  private shadow?: THREE.Mesh;
-  private raf = 0;
-  private last = 0;
+  private rig: HoliRig;
+  private pose = makePose();
+  private target = makePose();
+  private emoFrom = makePose();
+  private emoTo = makePose();
+  private emoK = 1;
+  private emotionName: Emotion = "neutral";
+  private emoRevert: { name: Emotion; at: number } | null = null;
+  private intensity = 1;
+  private stateName: StateName = "idle";
+  private running: Running[] = [];
+  private waiting: Waiting[] = [];
+  private seq = 0;
+  private time = 0;
+  private idle = true;
   private visible = true;
-  private running = false;
-  private disposed = false;
-  private listeners = new Map<HoliEvent, Set<Listener>>();
-  private opts: Required<Omit<HoliOptions, "fallbackSrc" | "look">> & Pick<HoliOptions, "fallbackSrc">;
-  private ro?: ResizeObserver;
-  private io?: IntersectionObserver;
-  private cleanups: (() => void)[] = [];
-  // gaze
+  private reduced = false;
+  private talking = false;
+  private voice = -1;
+  private nextAmbient = 4;
+  private lastAmbient = "";
+  private posture = { rot: 0, faceX: 0, tilt: 0, until: 0 };
+  private nextPosture = 6;
+  private blinkAt = 2;
+  private blinkT = -1;
+  private blinkDouble = false;
   private look: LookTarget = "pointer";
   private pointer: { x: number; y: number; at: number } | null = null;
-  private wander = { x: 0.4, y: 0, next: 0 };
-  private hovering = false;
-  // behaviour timers
-  private nextAmbient = 4;
-  private nextPosture = 6;
-  private nextTalkGesture = 0;
-  private recent: ActionName[] = [];
+  private wander = { x: 0, y: 0, at: 0 };
+  private rect: DOMRect | null = null;
+  private rectAt = 0;
   private taps: number[] = [];
-  private emotionTimer = 0;
-  private reduced = false;
-  // perf
-  private dpr = 1;
-  private frameTimes: number[] = [];
-  private headWorld = new THREE.Vector3();
-  private rect = { r: new DOMRect(), at: -1 };
+  private calmFor = 0;
+  private acc = 0;
+  private listeners = new Map<string, Set<(d?: unknown) => void>>();
+  private io?: IntersectionObserver;
+  private ro?: ResizeObserver;
+  private disposed = false;
+  private lastDriftRot = 0;
+  private interactive: boolean;
+  private compactOpt?: boolean;
 
-  constructor(container: HTMLElement, options: HoliOptions = {}) {
+  constructor(container: HTMLElement, opts: HoliOptions = {}) {
     this.el = container;
-    this.opts = {
-      interactive: options.interactive ?? true,
-      idle: options.idle ?? true,
-      maxPixelRatio: options.maxPixelRatio ?? 2,
-      respectReducedMotion: options.respectReducedMotion ?? true,
-      zoom: options.zoom ?? 1,
-      fallbackSrc: options.fallbackSrc,
-    };
-    this.look = options.look ?? "pointer";
-    this.reduced = this.opts.respectReducedMotion && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    this.anim.idle = this.opts.idle && !this.reduced;
-
-    let gl: THREE.WebGLRenderer;
-    try {
-      gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance", premultipliedAlpha: true });
-    } catch {
-      this.showFallback();
-      return;
+    this.interactive = opts.interactive ?? true;
+    this.idle = opts.idle ?? true;
+    this.look = opts.look ?? "pointer";
+    this.compactOpt = opts.compact;
+    this.rig = new HoliRig(container, opts.label);
+    this.rig.svg.classList.add("holi");
+    if (opts.respectReducedMotion ?? true) {
+      const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      this.reduced = !!mq?.matches;
+      mq?.addEventListener?.("change", (e) => (this.reduced = e.matches));
     }
-    this.renderer = gl;
-    gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.NeutralToneMapping;
-    gl.toneMappingExposure = 0.86;
-    gl.setClearColor(0x000000, 0);
-    const c = gl.domElement;
-    c.style.cssText = "display:block;width:100%;height:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent;outline:none";
-    container.appendChild(c);
+    this.setEmotion(opts.emotion ?? "neutral", { silent: true, instant: true });
+    copyPose(this.pose, this.emoTo);
+    this.rig.apply(this.pose, 0);
 
-    this.setupScene();
-    this.resize();
-    this.ro = new ResizeObserver(() => this.resize());
-    this.ro.observe(container);
-    this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; this.syncLoop(); });
+    this.io = new IntersectionObserver((es) => { this.visible = es[es.length - 1].isIntersecting; }, { rootMargin: "64px" });
     this.io.observe(container);
-    const onVis = () => this.syncLoop();
-    document.addEventListener("visibilitychange", onVis);
-    this.cleanups.push(() => document.removeEventListener("visibilitychange", onVis));
-    c.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.running = false; cancelAnimationFrame(this.raf); });
-    c.addEventListener("webglcontextrestored", () => this.syncLoop());
-    if (this.opts.interactive) this.setupInput(c);
+    this.ro = new ResizeObserver(() => { this.rect = null; this.updateCompact(); });
+    this.ro.observe(container);
+    this.updateCompact();
 
-    this.running = false;
-    this.syncLoop();
+    if (this.interactive) {
+      const svg = this.rig.svg;
+      svg.style.cursor = "pointer";
+      svg.addEventListener("pointerdown", this.onTap);
+      svg.addEventListener("pointerenter", this.onEnter);
+      svg.addEventListener("pointerleave", this.onLeave);
+    }
+    window.addEventListener("pointermove", this.onMove, { passive: true });
+    window.addEventListener("scroll", this.dropRect, { passive: true, capture: true });
+    addTick(this.tick);
     queueMicrotask(() => this.emit("ready"));
   }
 
   // ================================================================ public API
 
-  /** Show an emotion. intensity 0..1. With `holdFor` (seconds) he eases back to neutral afterwards. */
-  setEmotion(emotion: Emotion, opts: { intensity?: number; holdFor?: number; silent?: boolean } = {}) {
-    if (!EMOTIONS.includes(emotion)) return;
-    const changed = emotion !== this.anim.emotion;
-    this.anim.setEmotion(emotion, opts.intensity ?? 1);
-    this.emotionTimer = opts.holdFor ?? 0;
-    if (changed) {
-      const enter = EMOTION_DEFS[emotion].enter;
-      if (enter && !opts.silent) void this.play(enter, { priority: 4 });
-      this.emit("emotion", emotion);
-    }
+  /** Show an emotion. intensity 0..1 blends from neutral; duration (s) reverts to the previous emotion. */
+  setEmotion(name: Emotion, o: { intensity?: number; duration?: number; silent?: boolean; instant?: boolean } = {}) {
+    const def = EMOTION_DEFS[name];
+    if (!def) { console.warn(`[holi] unknown emotion "${name}"`); return this; }
+    if (o.duration) this.emoRevert = { name: this.emoRevert?.name ?? this.emotionName, at: this.time + o.duration };
+    else this.emoRevert = null;
+    const changed = name !== this.emotionName;
+    copyPose(this.emoFrom, this.blendEmotion());
+    this.intensity = clamp(o.intensity ?? 1);
+    const to = makePose(def.pose);
+    for (const c of CHANNELS) to[c] = lerp(NEUTRAL[c], to[c], this.intensity);
+    this.emoTo = to;
+    this.emoK = o.instant ? 1 : 0;
+    this.emotionName = name;
+    this.blinkAt = this.time + 0.4 + Math.random() * 1.5;
+    this.nextAmbient = this.time + 3 + Math.random() * 3;
+    if (changed && def.enter && !o.silent && !this.reduced) this.playAnimation(def.enter, { priority: 3 });
+    if (changed) this.emit("emotion", name);
+    return this;
   }
-  get emotion(): Emotion { return this.anim.emotion; }
+  get emotion() { return this.emotionName; }
 
-  /** Run an action. Resolves when it ends: "done", "interrupted" (something stronger took over) or "rejected". */
-  play(action: ActionName, opts: PlayOptions = {}): Promise<ActionResult> {
-    if (!ACTIONS.includes(action)) return Promise.resolve("rejected");
-    const dir = opts.target ? this.dirTo(opts.target) : this.dirTo(this.look === "none" ? "camera" : this.look);
-    this.emit("actionstart", action);
-    return this.anim.play(action, { priority: opts.priority, loops: opts.loops, speed: opts.speed, wait: opts.wait, dir }).then((r) => {
-      this.emit("actionend", { action, result: r });
-      return r;
+  /** Play a gesture or reaction. Resolves when it ends. */
+  playAnimation(name: AnimationName, o: PlayOptions = {}): Promise<PlayResult> {
+    const def = ANIMATION_DEFS[name];
+    if (!def) { console.warn(`[holi] unknown animation "${name}"`); return Promise.resolve("rejected"); }
+    const priority = o.priority ?? def.priority ?? 4;
+    const top = this.running.filter((r) => !r.fading).reduce((m, r) => Math.max(m, r.priority), -1);
+    return new Promise<PlayResult>((resolve) => {
+      if (top > priority) {
+        if (o.wait) this.waiting.push({ name, opts: { ...o, wait: 0 }, until: this.time + o.wait, resolve });
+        else resolve("rejected");
+        return;
+      }
+      for (const r of this.running) if (!r.fading) this.fadeOut(r, "interrupted");
+      const run: Running = {
+        id: ++this.seq, name, def, t: 0, loops: o.loops ?? 1, speed: o.speed ?? 1, priority,
+        rnd: Math.random(), fading: false, fadeT: 0, resolve,
+      };
+      this.running.push(run);
+      this.emit("animationstart", name);
     });
   }
-  stop(action?: ActionName) { this.anim.stop(action); }
+  /** Alias kept short for AI tools. */
+  play(name: AnimationName, o?: PlayOptions) { return this.playAnimation(name, o); }
 
-  /** Where to look: "pointer", "camera", "none", a viewport point {x,y} or a DOM element. */
-  lookAt(target: LookTarget) { this.look = target; }
+  stopAnimation() { for (const r of this.running) if (!r.fading) this.fadeOut(r, "interrupted"); return this; }
 
-  /** Autonomous idle behaviour on / off. Breathing and blinking always continue. */
-  setIdle(on: boolean) { this.anim.idle = on && !this.reduced; this.opts.idle = on; }
+  /** High-level state for an assistant: idle, listening, thinking, talking, sleeping, celebrating (extendable). */
+  setState(name: StateName) {
+    const s = STATE_DEFS[name];
+    if (!s) { console.warn(`[holi] unknown state "${name}"`); return this; }
+    this.stateName = name;
+    if (s.emotion) this.setEmotion(s.emotion);
+    if (s.idle !== undefined) this.setIdle(s.idle);
+    if (s.look) this.lookAt(s.look);
+    if (s.talking === true) this.startTalking();
+    if (s.talking === false) this.stopTalking();
+    if (s.animation) this.playAnimation(s.animation, { priority: 5 });
+    this.emit("state", name);
+    return this;
+  }
+  get state() { return this.stateName; }
 
-  /** Speech hooks for a future voice / AI layer. */
-  startSpeaking() { if (!this.anim.speaking) { this.anim.speaking = true; this.nextTalkGesture = 0.6; this.emit("speakstart"); } }
-  stopSpeaking() { if (this.anim.speaking) { this.anim.speaking = false; this.anim.voice = -1; this.emit("speakend"); } }
-  /** Lip-sync level 0..1 (e.g. from TTS audio amplitude). Pass a negative value for built-in syllables. */
-  setVoiceLevel(level: number) { this.anim.voice = level; }
+  /** Back to calm neutral: stops gestures, speech, queued work. */
+  reset() {
+    this.waiting.forEach((w) => w.resolve("interrupted"));
+    this.waiting = [];
+    this.stopAnimation();
+    this.stopTalking();
+    this.idle = true;
+    this.look = "pointer";
+    this.emoRevert = null;
+    this.stateName = "idle";
+    this.setEmotion("neutral", { silent: true });
+    this.emit("state", "idle");
+    return this;
+  }
 
-  /**
-   * One entry point for any controller, including a future AI assistant.
-   * Accepts a single command or a list (applied in order, actions awaited).
-   */
-  async command(cmd: HoliCommand | HoliCommand[]): Promise<void> {
-    const list = Array.isArray(cmd) ? cmd : [cmd];
-    for (const c of list) {
+  /** Where to look: "pointer", "front", "none", page coordinates {x,y}, or a DOM element. */
+  lookAt(t: LookTarget) { this.look = t; return this; }
+
+  /** Ambient behaviour on/off (blinking and breathing always stay). */
+  setIdle(on: boolean) { this.idle = on; return this; }
+
+  startTalking() { if (!this.talking) { this.talking = true; this.emit("talkstart"); } return this; }
+  stopTalking() { if (this.talking) { this.talking = false; this.voice = -1; this.emit("talkend"); } return this; }
+  /** Optional lip sync from real audio: 0..1. Pass -1 to go back to synthetic syllables. */
+  setVoiceLevel(v: number) { this.voice = v; return this; }
+  /** Talk for a time estimated from the text (no audio here, just the body). */
+  say(text: string) {
+    const secs = clamp(text.length / 14, 0.8, 12);
+    this.startTalking();
+    this.playAnimation("talk", { loops: Math.ceil(secs / 2.6), priority: 4 });
+    window.setTimeout(() => this.stopTalking(), secs * 1000);
+    return this;
+  }
+
+  /** One JSON entry point for a future AI assistant. */
+  command(cmd: HoliCommand | HoliCommand[]) {
+    for (const c of Array.isArray(cmd) ? cmd : [cmd]) {
+      if (c.reset) this.reset();
+      if (c.state) this.setState(c.state);
+      if (c.emotion) this.setEmotion(c.emotion, { intensity: c.intensity, duration: c.emotionFor });
       if (c.idle !== undefined) this.setIdle(c.idle);
-      if (c.look) this.lookAt(c.look === "reset" ? "pointer" : c.look);
-      if (c.emotion) this.setEmotion(c.emotion, { intensity: c.intensity, holdFor: c.emotionFor, silent: !!c.action });
-      if (c.speak === "start") this.startSpeaking();
-      if (c.speak === "stop") this.stopSpeaking();
-      if (c.voice !== undefined) this.setVoiceLevel(c.voice);
-      if (c.action) await this.play(c.action, { priority: 6, wait: 4, ...c.actionOptions });
+      if (c.look) this.lookAt(c.look);
+      if (c.talk === true || c.talk === "start") this.startTalking();
+      if (c.talk === false || c.talk === "stop") this.stopTalking();
+      if (c.say) this.say(c.say);
+      if (c.animation) this.playAnimation(c.animation, { loops: c.loops, priority: 6, wait: 4 });
     }
+    return this;
   }
 
-  on(ev: HoliEvent, fn: Listener) {
-    if (!this.listeners.has(ev)) this.listeners.set(ev, new Set());
-    this.listeners.get(ev)!.add(fn);
-    return () => this.listeners.get(ev)?.delete(fn);
-  }
-
-  /** Current state, handy for debugging and for an AI layer to know what Holi is doing. */
-  state() {
+  getState() {
     return {
-      emotion: this.anim.emotion, actions: this.anim.activeActions(), speaking: this.anim.speaking,
-      idle: this.anim.idle, look: typeof this.look === "string" ? this.look : "target", pixelRatio: this.dpr,
+      emotion: this.emotionName, state: this.stateName, talking: this.talking, idle: this.idle,
+      animations: this.running.filter((r) => !r.fading).map((r) => r.name),
+      look: typeof this.look === "string" ? this.look : "target",
     };
   }
 
-  pause() { this.running = false; cancelAnimationFrame(this.raf); }
-  resume() { this.syncLoop(); }
+  on(ev: HoliEvent, cb: (d?: unknown) => void) {
+    if (!this.listeners.has(ev)) this.listeners.set(ev, new Set());
+    this.listeners.get(ev)!.add(cb);
+    return () => this.listeners.get(ev)?.delete(cb);
+  }
 
-  dispose() {
+  destroy() {
+    if (this.disposed) return;
     this.disposed = true;
-    this.pause();
-    this.ro?.disconnect(); this.io?.disconnect();
-    this.cleanups.forEach((f) => f());
-    this.model?.dispose();
-    this.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh && o.parent === this.scene) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    });
-    this.scene.environment?.dispose();
-    this.renderer?.dispose();
-    this.renderer?.domElement.remove();
+    removeTick(this.tick);
+    this.io?.disconnect();
+    this.ro?.disconnect();
+    window.removeEventListener("pointermove", this.onMove);
+    window.removeEventListener("scroll", this.dropRect, { capture: true });
+    this.running.forEach((r) => r.resolve("interrupted"));
+    this.waiting.forEach((w) => w.resolve("interrupted"));
+    this.rig.dispose();
     this.listeners.clear();
   }
 
-  // ================================================================ setup
+  // ================================================================ internals
 
-  private setupScene() {
-    const gl = this.renderer!;
-    const pm = new THREE.PMREMGenerator(gl);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.32;
-    pm.dispose();
+  private emit(ev: HoliEvent, d?: unknown) { this.listeners.get(ev)?.forEach((cb) => cb(d)); }
 
-    const hemi = new THREE.HemisphereLight(0xf4efff, 0x6f5aa0, 0.7);
-    const key = new THREE.DirectionalLight(0xfff4ea, 1.55); key.position.set(-1.6, 2.4, 2.2);
-    const rim = new THREE.DirectionalLight(0xd6e6ff, 1.6); rim.position.set(2.2, 1.2, -1.6);
-    const fill = new THREE.DirectionalLight(0xe9e0ff, 0.45); fill.position.set(1.8, 0.2, 2.4);
-    this.scene.add(hemi, key, rim, fill);
-
-    const model = new HoliModel();
-    this.model = model;
-    model.root.rotation.y = -0.28; // the approved three-quarter view
-    this.scene.add(model.root);
-
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.34), new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.55 }));
-    sh.rotation.x = -Math.PI / 2; sh.position.y = -0.17;
-    this.shadow = sh;
-    this.scene.add(sh);
+  private fadeOut(r: Running, result: PlayResult) {
+    r.fading = true;
+    r.fadeT = 0;
+    r.resolve(result);
+    this.emit("animationend", { animation: r.name, result });
   }
 
-  private resize() {
-    const r = this.renderer; if (!r) return;
-    const w = Math.max(1, this.el.clientWidth), h = Math.max(1, this.el.clientHeight);
-    this.dpr = Math.min(this.opts.maxPixelRatio, window.devicePixelRatio || 1);
-    r.setPixelRatio(this.dpr);
-    r.setSize(w, h, false);
-    const aspect = w / h;
-    this.camera.aspect = aspect;
-    // frame the body (about 1.45 tall with raised arms and float, 1.35 wide)
-    const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const needH = 1.42 / this.opts.zoom, needW = 1.4 / this.opts.zoom;
-    const dist = Math.max(needH / 2 / Math.tan(fov / 2), needW / 2 / (Math.tan(fov / 2) * aspect));
-    this.camera.position.set(0, 0.5, dist + 0.25);
-    this.camera.lookAt(0, 0.5, 0);
-    this.camera.updateProjectionMatrix();
+  private blendEmotion(): Pose {
+    const out = makePose();
+    const k = this.emoK * this.emoK * (3 - 2 * this.emoK);
+    for (const c of CHANNELS) out[c] = lerp(this.emoFrom[c], this.emoTo[c], k);
+    return out;
   }
 
-  private setupInput(c: HTMLCanvasElement) {
-    const ray = new THREE.Raycaster();
-    const hitTest = (x: number, y: number) => {
-      const r = c.getBoundingClientRect();
-      const v = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-      ray.setFromCamera(v, this.camera);
-      return !!(this.model && ray.intersectObject(this.model.hit, false).length);
-    };
-    const move = (e: PointerEvent) => {
-      this.pointer = { x: e.clientX, y: e.clientY, at: performance.now() };
-      const over = hitTest(e.clientX, e.clientY);
-      if (over !== this.hovering) {
-        this.hovering = over;
-        c.style.cursor = over ? "pointer" : "";
-        this.emit(over ? "hoverstart" : "hoverend");
-        if (over && !this.anim.isBusy("face")) void this.anim.play("lookAround", { priority: 1, speed: 2.2, dir: { x: 0, y: 0 } }).catch(() => 0);
-      }
-    };
-    const down = (e: PointerEvent) => {
-      if (!hitTest(e.clientX, e.clientY)) return;
-      this.anim.pressed = true;
-      this.pointer = { x: e.clientX, y: e.clientY, at: performance.now() };
-    };
-    const up = (e: PointerEvent) => {
-      if (!this.anim.pressed) return;
-      this.anim.pressed = false;
-      if (hitTest(e.clientX, e.clientY)) this.onTap();
-    };
-    const leave = () => { this.anim.pressed = false; if (this.hovering) { this.hovering = false; this.emit("hoverend"); } };
-    window.addEventListener("pointermove", move, { passive: true });
-    c.addEventListener("pointerdown", down);
-    window.addEventListener("pointerup", up);
-    c.addEventListener("pointerleave", leave);
-    this.cleanups.push(() => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-      c.removeEventListener("pointerdown", down); c.removeEventListener("pointerleave", leave);
-    });
+  private updateCompact() {
+    const w = this.el.clientWidth || 200;
+    const compact = this.compactOpt ?? w < 44;
+    this.rig.svg.classList.toggle("holi--compact", compact);
   }
 
-  /** Taps: one → giggle, two quickly → happy wave, more → confused, then shy. Never the same twice in a row. */
-  private onTap() {
-    const now = performance.now();
-    this.taps = this.taps.filter((t) => now - t < 2500);
+  private dropRect = () => { this.rect = null; };
+  private box() {
+    if (!this.rect || this.time - this.rectAt > 0.5) { this.rect = this.rig.svg.getBoundingClientRect(); this.rectAt = this.time; }
+    return this.rect;
+  }
+
+  private onMove = (e: PointerEvent) => { this.pointer = { x: e.clientX, y: e.clientY, at: this.time }; };
+  private onEnter = () => {
+    this.emit("hoverstart");
+    if (!this.running.length && !this.reduced) this.playAnimation("notice", { priority: 2 });
+  };
+  private onLeave = () => { this.emit("hoverend"); };
+  private onTap = () => {
+    const now = this.time;
+    this.taps = this.taps.filter((t) => now - t < 2.2);
     this.taps.push(now);
     const n = this.taps.length;
     this.emit("tap", n);
-    this.tg("light");
-    if (n >= 6) { this.setEmotion("shy", { holdFor: 3.5, silent: true }); void this.play("shake", { priority: 8 }); return; }
-    if (n >= 4) { this.setEmotion("confused", { holdFor: 3, silent: true }); void this.play("shrug", { priority: 8 }); return; }
-    const options: ActionName[] = n === 1 ? ["giggle", "jump", "hello"] : ["surprise", "wave", "giggle"];
-    const pick = this.pickFresh(options);
-    if (pick === "surprise") this.setEmotion("surprised", { holdFor: 1.4, silent: true });
-    else if (n === 1 && this.anim.emotion === "neutral") this.setEmotion("happy", { holdFor: 2.5, silent: true });
-    void this.play(pick, { priority: 8 });
-  }
-
-  private tg(kind: "light") {
-    try {
-      (window as unknown as { Telegram?: { WebApp?: { HapticFeedback?: { impactOccurred(s: string): void } } } })
-        .Telegram?.WebApp?.HapticFeedback?.impactOccurred(kind);
-    } catch { /* not in Telegram */ }
-  }
-
-  private pickFresh(list: ActionName[]): ActionName {
-    const fresh = list.filter((a) => !this.recent.includes(a));
-    const pick = (fresh.length ? fresh : list)[Math.floor(Math.random() * (fresh.length || list.length))];
-    this.recent = [pick, ...this.recent].slice(0, 2);
-    return pick;
-  }
-
-  // ================================================================ loop
-
-  private syncLoop() {
-    const should = !this.disposed && !!this.renderer && this.visible && document.visibilityState !== "hidden";
-    if (should && !this.running) {
-      this.running = true; this.last = performance.now();
-      this.raf = requestAnimationFrame(this.frame);
-    } else if (!should && this.running) { this.running = false; cancelAnimationFrame(this.raf); }
-  }
-
-  private frame = (now: number) => {
-    if (!this.running) return;
-    this.raf = requestAnimationFrame(this.frame);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
-    this.last = now;
-    this.tick(dt);
-    this.renderer!.render(this.scene, this.camera);
-    this.adapt(dt);
+    try { (window as unknown as { Telegram?: { WebApp?: { HapticFeedback?: { impactOccurred(s: string): void } } } }).Telegram?.WebApp?.HapticFeedback?.impactOccurred(n > 3 ? "medium" : "light"); } catch { /* not in Telegram */ }
+    if (n >= 5) { this.setEmotion("embarrassed", { duration: 4 }); this.taps = []; return; }
+    const pick = ["giggle", "jump", "surprise", "hello"][(n - 1) % 4];
+    this.playAnimation(pick, { priority: 5 });
   };
 
-  private tick(dt: number) {
-    const a = this.anim, m = this.model!;
-    // emotion hold timer
-    if (this.emotionTimer > 0) { this.emotionTimer -= dt; if (this.emotionTimer <= 0) this.setEmotion("neutral", { silent: true }); }
-
-    // gaze direction
-    a.gazeDir = this.gazeDir(dt);
-    // proximity of the pointer
-    let near = 0;
-    if (this.pointer && this.opts.interactive && performance.now() - this.pointer.at < 4000) {
-      const r = this.box();
-      const cx = r.left + r.width / 2, cy = r.top + r.height * 0.45;
-      const d = Math.hypot(this.pointer.x - cx, this.pointer.y - cy) / Math.max(120, Math.min(r.width, r.height));
-      near = clamp(1.1 - d, 0, 1);
-    }
-    a.near = damp(a.near, near, 0.3, dt);
-
-    // autonomy
-    if (a.idle) {
-      this.nextPosture -= dt;
-      if (this.nextPosture <= 0) { a.shiftPosture(); this.nextPosture = 6 + Math.random() * 9; }
-      this.nextAmbient -= dt * a.mood.energy;
-      if (this.nextAmbient <= 0) {
-        this.nextAmbient = 5 + Math.random() * 7;
-        if (!a.isBusy() && !a.speaking) {
-          const amb = EMOTION_DEFS[a.emotion].ambient;
-          if (amb.length) void this.play(this.pickFresh(amb), { priority: 1 });
-        }
-      }
-    }
-    if (a.speaking) {
-      this.nextTalkGesture -= dt;
-      if (this.nextTalkGesture <= 0) {
-        this.nextTalkGesture = 1.4 + Math.random() * 2.2;
-        if (!a.isBusy("armR")) void this.play(Math.random() < 0.75 ? "talk" : "nod", { priority: 2 });
-      }
-    }
-
-    const p = a.update(dt);
-    m.apply(p, dt);
-    if (this.shadow) {
-      const lift = clamp(p.bodyY / 0.3, 0, 1);
-      this.shadow.scale.setScalar(1 - lift * 0.35);
-      (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.55 - lift * 0.3;
-    }
-  }
-
-  /** Direction from Holi's head to the current look target, roughly -1..1. */
-  private gazeDir(dt: number): { x: number; y: number } | null {
-    let t: LookTarget = this.look;
-    if (t === "pointer" && (!this.pointer || performance.now() - this.pointer.at > 3500)) t = "none";
-    if (t === "none") {
-      if (!this.anim.idle) return null;
-      this.wander.next -= dt;
-      if (this.wander.next <= 0) {
-        // mostly the signature side glance, sometimes somewhere else, sometimes at the user
-        const r = Math.random();
-        if (r < 0.5) { this.wander.x = 0.45; this.wander.y = 0.05; }
-        else if (r < 0.75) { this.wander.x = 0.1; this.wander.y = 0; }
-        else { this.wander.x = (Math.random() * 2 - 1) * 0.8; this.wander.y = (Math.random() * 2 - 1) * 0.4; }
-        this.wander.next = 1.5 + Math.random() * 3.5;
-      }
-      return { x: this.wander.x, y: this.wander.y };
-    }
-    return this.dirTo(t);
-  }
-
-  private dirTo(t: LookTarget): { x: number; y: number } {
-    if (t === "camera" || t === "none") return { x: 0.28, y: 0.05 }; // face is turned a little, so the user is slightly to his left
+  /** Gaze direction in -1..1 from the current look target. */
+  private gaze(): { x: number; y: number; near: number } | null {
     let px: number, py: number;
-    if (t === "pointer") { if (!this.pointer) return { x: 0.28, y: 0.05 }; px = this.pointer.x; py = this.pointer.y; }
-    else if (t instanceof Element) { const r = t.getBoundingClientRect(); px = r.left + r.width / 2; py = r.top + r.height / 2; }
-    else { px = t.x; py = t.y; }
-    // head position on screen
-    const rc = this.box();
-    if (this.model) {
-      this.model.bones.head.getWorldPosition(this.headWorld);
-      this.headWorld.y += 0.18;
-      const v = this.headWorld.project(this.camera);
-      const hx = rc.left + (v.x * 0.5 + 0.5) * rc.width, hy = rc.top + (-v.y * 0.5 + 0.5) * rc.height;
-      const s = Math.max(160, Math.min(rc.width, rc.height) * 0.9);
-      return { x: clamp((px - hx) / s + 0.28, -1.2, 1.2), y: clamp(-(py - hy) / s, -1, 1) };
+    const t = this.look;
+    if (t === "none") return null;
+    if (t === "front") return { x: 0, y: 0, near: 0 };
+    if (t === "pointer") {
+      if (!this.pointer || this.time - this.pointer.at > 2.5) return null;
+      px = this.pointer.x; py = this.pointer.y;
+    } else if (t instanceof Element) {
+      const r = t.getBoundingClientRect(); px = r.left + r.width / 2; py = r.top + r.height / 2;
+    } else { px = t.x; py = t.y; }
+    const b = this.box();
+    const cx = b.left + b.width / 2, cy = b.top + b.height * 0.4;
+    const dx = px - cx, dy = py - cy;
+    const reach = Math.max(160, b.width * 1.4);
+    const dist = Math.hypot(dx, dy);
+    return { x: clamp(dx / reach, -1, 1), y: clamp(dy / reach, -1, 1), near: clamp(1 - dist / (b.width * 1.2)) };
+  }
+
+  private tick: Tick = (dt) => {
+    if (this.disposed || !this.visible) return;
+    this.time += dt;
+    // calm frames (nothing but breathing) render at ~30 fps to save battery
+    const calm = !this.running.length && !this.talking && this.emoK >= 1 && this.blinkT < 0 &&
+      (!this.pointer || this.time - this.pointer.at > 1);
+    this.calmFor = calm ? this.calmFor + dt : 0;
+    this.acc += dt;
+    if (this.calmFor > 0.5 && this.acc < 1 / 30) return;
+    const step = this.acc;
+    this.acc = 0;
+    this.update(step);
+    this.rig.apply(this.pose, this.time);
+  };
+
+  private update(dt: number) {
+    const T = this.time, p = this.target;
+    const def = EMOTION_DEFS[this.emotionName];
+
+    // 1. emotion (crossfade)
+    if (this.emoK < 1) this.emoK = Math.min(1, this.emoK + dt / 0.45);
+    if (this.emoRevert && T >= this.emoRevert.at) { const n = this.emoRevert.name; this.emoRevert = null; this.setEmotion(n); }
+    copyPose(p, this.blendEmotion());
+
+    // 2. idle life: breathing, floating, sway, hem
+    const motion = this.reduced ? 0 : 1;
+    const tempo = p.tempo, fl = p.float * motion;
+    const br = Math.sin(T * 2.1 * Math.min(tempo, 1.3));
+    p.sy += 0.018 * br * motion;
+    p.sx -= 0.011 * br * motion;
+    p.y += (-5 * Math.sin(T * 1.6 * tempo) - 1.5 * Math.sin(T * 0.7)) * fl;
+    p.rot += 1.6 * noise(T * 0.5 * tempo, 1) * fl;
+    p.x += 1.5 * noise(T * 0.3, 4) * fl;
+    p.armL += 5 * Math.sin(T * 1.6 * tempo + 0.6) * fl;
+    p.armR += 5 * Math.sin(T * 1.6 * tempo + 1.4) * fl;
+    p.hem *= motion;
+
+    // posture shifts so he never freezes in one pose
+    if (this.idle && T > this.nextPosture) {
+      this.nextPosture = T + 6 + Math.random() * 9;
+      this.posture = { rot: (Math.random() - 0.5) * 4, faceX: (Math.random() - 0.5) * 6, tilt: (Math.random() - 0.5) * 6, until: T + 3 + Math.random() * 4 };
     }
-    return { x: 0, y: 0 };
-  }
+    if (T < this.posture.until) { p.rot += this.posture.rot * motion; p.faceX += this.posture.faceX * motion; p.tilt += this.posture.tilt * motion; }
 
-  /** Drop the resolution a notch if frames are slow (old phones), never below 1. */
-  private adapt(dt: number) {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return;
-    const avg = this.frameTimes.reduce((s, v) => s + v, 0) / this.frameTimes.length;
-    this.frameTimes.length = 0;
-    if (avg > 0.024 && this.dpr > 1) {
-      this.dpr = Math.max(1, this.dpr - 0.25);
-      this.renderer!.setPixelRatio(this.dpr);
-      this.renderer!.setSize(this.el.clientWidth, this.el.clientHeight, false);
+    // 3. gaze / proximity
+    const g = this.gaze();
+    if (g) {
+      p.lookX = lerp(p.lookX, g.x, 0.85);
+      p.lookY = lerp(p.lookY, g.y, 0.85);
+      p.faceX += g.x * 6;
+      p.faceY += g.y * 2.5;
+      p.tilt += g.x * 3;
+      p.rot += g.x * 2 * g.near;
+      p.browLY -= 3 * g.near; p.browRY -= 3 * g.near;
+      p.eyeScale += 0.04 * g.near;
+    } else if (this.look === "pointer") {
+      if (T > this.wander.at) this.wander = { x: (Math.random() - 0.5) * 1.1, y: (Math.random() - 0.6) * 0.6, at: T + 1.5 + Math.random() * 3 };
+      p.lookX += this.wander.x * 0.6; p.lookY += this.wander.y * 0.5;
+      p.faceX += this.wander.x * 3;
+    }
+
+    // 4. ambient animations (never the same twice in a row)
+    if (this.idle && !this.reduced && T > this.nextAmbient && !this.running.length && !this.talking) {
+      const list = (def.ambient ?? []).filter((a) => a !== this.lastAmbient);
+      const [a, b] = def.every ?? [7, 13];
+      this.nextAmbient = T + a + Math.random() * (b - a);
+      if (list.length) { const n = list[Math.floor(Math.random() * list.length)]; this.lastAmbient = n; this.playAnimation(n, { priority: 1 }); }
+    }
+    // queued animations
+    if (this.waiting.length && !this.running.some((r) => !r.fading && r.priority > (this.waiting[0].opts.priority ?? 4))) {
+      const w = this.waiting.shift()!;
+      this.playAnimation(w.name, w.opts).then(w.resolve);
+    }
+    this.waiting = this.waiting.filter((w) => (T > w.until ? (w.resolve("rejected"), false) : true));
+
+    // 5. animations by priority
+    let talkByAnim = false;
+    this.running.sort((a, b) => a.priority - b.priority);
+    for (const r of this.running) {
+      r.t += dt * r.speed;
+      const d = r.def.duration;
+      if (!r.fading && r.t >= d * r.loops) {
+        if (r.loops === Infinity) r.t %= d; else this.fadeOut(r, "done");
+      }
+      const fi = r.def.fadeIn ?? 0.2, fo = r.def.fadeOut ?? 0.3;
+      let w = Math.min(1, r.t / Math.max(0.01, fi));
+      if (r.fading) { r.fadeT += dt; w *= 1 - Math.min(1, r.fadeT / fo); }
+      const s = r.def.sample({ t: r.fading ? Math.min(r.t, d * r.loops) % d || d : r.t % d, d, rnd: r.rnd });
+      if (s.talk && !r.fading) talkByAnim = true;
+      if (s.set) for (const c in s.set) { const k = c as Channel; p[k] = lerp(p[k], s.set[k]!, w); }
+      if (s.add) for (const c in s.add) { const k = c as Channel; p[k] += s.add[k]! * w; }
+    }
+    this.running = this.running.filter((r) => !(r.fading && r.fadeT >= (r.def.fadeOut ?? 0.3)));
+
+    // 6. speech
+    if (this.talking || talkByAnim) {
+      const lvl = this.voice >= 0 ? this.voice : this.syllables(T);
+      p.open = Math.max(p.open, lvl * 0.65);
+      p.mouthW = lerp(p.mouthW, 0.75 + 0.35 * Math.sin(T * 7.3), 0.5);
+      p.smile = Math.max(p.smile, 0.25);
+      p.tongue = Math.max(p.tongue, 0.3);
+      if (this.talking && !talkByAnim) { p.browLY -= 2 * Math.max(0, noise(T * 1.3, 7)); p.faceY += 1.2 * Math.sin(T * 5.2); p.tilt += 2.5 * noise(T * 0.8, 3); }
+    }
+
+    // hem drift: the bottom trails behind the body's sway (secondary motion)
+    const rotVel = (p.rot - this.lastDriftRot) / Math.max(dt, 1e-3);
+    this.lastDriftRot = p.rot;
+    p.drift += clamp(-rotVel * 0.25, -6, 6) * motion;
+
+    // 7. smooth everything
+    for (const c of CHANNELS) {
+      const k = 1 - Math.exp(-dt / tauOf(c));
+      this.pose[c] += (p[c] - this.pose[c]) * k;
+    }
+
+    // 8. blink (applied after smoothing so it is crisp)
+    if (this.blinkT < 0 && T > this.blinkAt) { this.blinkT = 0; this.blinkDouble = Math.random() < 0.2; }
+    if (this.blinkT >= 0) {
+      const dur = this.emotionName === "sleepy" ? 0.38 : 0.17;
+      this.blinkT += dt;
+      const k = this.blinkT / dur;
+      const b = k < 0.5 ? k * 2 : 2 - k * 2;
+      this.pose.lidL = Math.max(this.pose.lidL, clamp(b) * 1.0);
+      this.pose.lidR = Math.max(this.pose.lidR, clamp(b) * 1.0);
+      if (k >= 1) {
+        if (this.blinkDouble) { this.blinkDouble = false; this.blinkT = -1; this.blinkAt = T + 0.12; }
+        else { this.blinkT = -1; const m = def.blink ?? 4; this.blinkAt = T + m * (0.5 + Math.random()); }
+      }
     }
   }
 
-  private showFallback() {
-    this.emit("fallback");
-    if (!this.opts.fallbackSrc) return;
-    const img = document.createElement("img");
-    img.src = this.opts.fallbackSrc; img.alt = "Холи";
-    img.style.cssText = "width:100%;height:100%;object-fit:contain";
-    this.el.appendChild(img);
+  /** Synthetic syllables 0..1 for talking without audio. */
+  private syllables(t: number) {
+    const s = Math.abs(Math.sin(t * 11.5) * 0.6 + Math.sin(t * 6.7 + 1) * 0.4);
+    const pause = noise(t * 0.9, 11) > 0.55 ? 0.15 : 1;
+    return clamp(s * pause * 1.1);
   }
-
-  /** Container rect, re-read at most every 200 ms (layout reads are not free on phones). */
-  private box(): DOMRect {
-    const now = performance.now();
-    if (now - this.rect.at > 200) { this.rect.r = this.el.getBoundingClientRect(); this.rect.at = now; }
-    return this.rect.r;
-  }
-
-  private emit(ev: HoliEvent, data?: unknown) { this.listeners.get(ev)?.forEach((f) => f(data)); }
 }

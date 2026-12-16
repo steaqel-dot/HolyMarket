@@ -1,48 +1,46 @@
 import { CHANNELS, type Channel, type PartialPose, type Pose } from "./types";
 
-/** The approved look: sly half-lowered lids, side glance, small smirk, right hand raised. */
+/** The resting look of Holi. Every emotion is a set of offsets from here. */
 export const NEUTRAL: Pose = {
-  bodyY: 0, bodyLean: 0.07, bodyPitch: 0, bodyYaw: 0, squash: 0, breath: 0, hemAmp: 1, hemSpeed: 1,
-  headYaw: 0, headPitch: 0, headRoll: 0.05,
-  armR_raise: 1.3, armR_fwd: 0.35, armR_elbow: -0.2, armR_hand: 0,
-  armL_raise: 1.5, armL_fwd: 0.3, armL_elbow: 1.3, armL_hand: 0,
-  lidU_R: 0.6, lidU_L: 0.62, lidL_R: 0.05, lidL_L: 0.05,
-  pupilX: 0.45, pupilY: 0.05, pupilSize: 1, eyeScale: 1,
-  browR_y: 0, browL_y: 0.15, browR_tilt: 0, browL_tilt: 0,
-  mouthSmile: 0.55, mouthOpen: 0, mouthWide: 1, mouthSkew: 0.35,
+  x: 0, y: 0, rot: 0, sx: 1, sy: 1, hem: 1, hemSpeed: 1, drift: 0, float: 1, tempo: 1,
+  faceX: 0, faceY: 0, tilt: 0,
+  lookX: 0, lookY: 0, pupil: 1, eyeScale: 1, lidL: 0.14, lidR: 0.14, lidTilt: 0, lowL: 0.06, lowR: 0.06,
+  browLY: 0, browRY: 0, browTilt: 0,
+  smile: 0.4, open: 0, mouthW: 1, skew: 0, tongue: 0,
+  armL: 30, armR: 30, armLs: 1, armRs: 1,
+  blush: 0, sweat: 0, zzz: 0, sparkle: 0,
 };
 
-export function makePose(src: PartialPose = {}): Pose {
-  const p = { ...NEUTRAL };
-  for (const k in src) p[k as Channel] = src[k as Channel]!;
-  return p;
-}
+export const makePose = (p: PartialPose = {}): Pose => ({ ...NEUTRAL, ...p });
+export const copyPose = (to: Pose, from: Pose) => { for (const c of CHANNELS) to[c] = from[c]; return to; };
 
-export function copyPose(dst: Pose, src: Pose) {
-  for (const c of CHANNELS) dst[c] = src[c];
-}
+export const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+export const smooth = (k: number) => { k = clamp(k); return k * k * (3 - 2 * k); };
 
-export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-/** Frame-rate independent exponential approach. tau = time to cover ~63%. */
-export const damp = (cur: number, target: number, tau: number, dt: number) =>
-  tau <= 0 ? target : target + (cur - target) * Math.exp(-dt / tau);
+/** 0 → 1 → 0 bell between a and b. */
+export const bump = (t: number, a: number, b: number) => (t <= a || t >= b ? 0 : Math.sin((Math.PI * (t - a)) / (b - a)));
+/** Smooth 0 → 1 between a and b. */
+export const ramp = (t: number, a: number, b: number) => smooth((t - a) / (b - a));
+/** Up over [a,b], hold, down over [c,d]. */
+export const hold = (t: number, a: number, b: number, c: number, d: number) => ramp(t, a, b) * (1 - ramp(t, c, d));
 
-/** Smooth 1D value noise, deterministic, cheap. */
-export function noise1(x: number) {
-  const i = Math.floor(x), f = x - i;
-  const h = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-  const u = f * f * (3 - 2 * f);
-  return lerp(h(i), h(i + 1), u) * 2 - 1;
-}
+/** Cheap smooth 1D noise, roughly -1..1. */
+export const noise = (t: number, s = 0) =>
+  (Math.sin(t * 1.0 + s) * 0.5 + Math.sin(t * 2.31 + s * 1.7) * 0.3 + Math.sin(t * 4.13 + s * 2.9) * 0.2);
 
-/** How quickly each channel follows its target (seconds). Faces are quick, the body is heavy. */
+/** How fast each channel follows its target (seconds). Smaller = snappier. */
 export function tauOf(c: Channel): number {
-  if (c.startsWith("lid") || c.startsWith("pupil")) return 0.05;
-  if (c.startsWith("brow") || c.startsWith("mouth") || c === "eyeScale") return 0.08;
-  if (c.startsWith("arm")) return 0.09;
-  if (c.startsWith("head")) return 0.14;
-  if (c === "squash" || c === "bodyY") return 0.06;
-  return 0.18;
+  switch (c) {
+    case "lidL": case "lidR": return 0.035;
+    case "lookX": case "lookY": case "pupil": return 0.07;
+    case "open": case "mouthW": return 0.06;
+    case "smile": case "skew": case "tongue": case "lowL": case "lowR": case "lidTilt": return 0.09;
+    case "browLY": case "browRY": case "browTilt": case "eyeScale": return 0.09;
+    case "armL": case "armR": case "armLs": case "armRs": return 0.1;
+    case "y": case "sx": case "sy": return 0.06;
+    case "faceX": case "faceY": case "tilt": return 0.13;
+    case "blush": case "sweat": case "zzz": case "sparkle": return 0.3;
+    default: return 0.16;
+  }
 }
