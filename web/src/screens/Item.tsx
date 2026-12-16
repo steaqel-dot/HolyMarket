@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type ItemDetail, newKey, type Order } from "../api";
-import { gradientOf } from "../format";
+import { toneOf } from "../tone";
+import { toggleFav, useFavs } from "../fav";
 import { money } from "../money";
 import { haptic } from "../tg";
 import { Notice, Sheet, toast } from "../ui/kit";
@@ -22,6 +23,8 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
   const [key, setKey] = useState("");
   const [buyError, setBuyError] = useState<string | null>(null);
   const [showDesc, setShowDesc] = useState(false);
+  const saved = useFavs().some((x) => x.id === id);
+  const fav = () => { if (!item) return; haptic("light"); toast(toggleFav(item) ? "Добавлено в избранное" : "Убрано из избранного"); };
 
   const load = useCallback(async () => {
     setError(null);
@@ -78,11 +81,11 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
   return (
     <article className="item">
       <div className="art-hero band">
-        <div className="art-bg" style={{ background: gradientOf(item.category, item.mark) }}>
+        <div className="art-bg" style={{ ["--t0" as string]: toneOf(item.category)[0], ["--t1" as string]: toneOf(item.category)[1] }}>
           {item.images[0] ? <img src={item.images[0]} alt="" /> : <ItemBg category={item.category} id={item.id} mark={item.mark} />}
         </div>
         <div className="item-head">
-          <p className="eyebrow">{item.categoryTitle}</p>
+          <p className="eyebrow">{item.categoryTitle}<span className="item-id">№{item.id}</span></p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
           <div className="item-status">
@@ -125,6 +128,9 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
       {fallback && item.available && (
         <div className="band">
           <div className="buybar">
+            <button className={`bb-fav ${saved ? "on" : ""}`} onClick={fav} aria-label={saved ? "Убрать из избранного" : "В избранное"} aria-pressed={saved}>
+              <svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7a4.3 4.3 0 017.5 2.8C19.5 15.4 12 20 12 20z" /></svg>
+            </button>
             <span className="bb-price"><span className="small muted">Цена</span><b>{price != null ? money(price) : ""}</b></span>
             <button className="btn" onClick={openConfirm}>Купить</button>
           </div>

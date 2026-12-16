@@ -96,12 +96,12 @@ export function SearchScreen({ nav, active }: { nav: Nav; active: boolean }) {
             )}
           </div>
           {error ? <Notice title="Поиск недоступен" text={error.message} action="Повторить" onAction={() => setRetry((n) => n + 1)} />
-            : !items ? <div className="grid band"><LotSkeletons n={4} /></div>
+            : !items ? <div className="lc-list band"><LotSkeletons n={4} /></div>
             : items.length === 0 ? <Notice title="Ничего не нашлось" text="Попробуйте другое слово или выберите другую платформу." />
             : (
               <>
                 <p className="band small muted">{total.toLocaleString("ru-RU")} {total % 10 === 1 && total % 100 !== 11 ? "лот" : "лотов"}</p>
-                <div className="grid band">
+                <div className="lc-list band">
                   {items.map((it) => <LotCard key={it.id} it={it} onOpen={() => openItem(it.id)} />)}
                 </div>
                 {total > items.length && category && (

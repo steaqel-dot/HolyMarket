@@ -40,6 +40,8 @@ export function Profile({ nav, active }: { nav: Nav; active: boolean }) {
         <div className="group" style={{ marginTop: 12 }}>
           <Row icon={ICONS.bag} title="Покупки" sub="Аккаунты и данные для входа" onClick={go(() => nav.tab({ name: "orders", view: "orders" }))} />
           <Row icon={ICONS.clock} title="Аренды" sub="Номера, юзернеймы и подарки" onClick={go(() => nav.tab({ name: "orders", view: "rent" }))} />
+          <Row icon={ICONS.trend} title="Накрутка" sub="Заказы подписчиков и просмотров" onClick={go(() => nav.tab({ name: "orders", view: "smm" }))} />
+          <Row icon={ICONS.heart} title="Избранное" sub="Сохранённые лоты" onClick={go(() => nav.tab({ name: "fav" }))} />
           <Row icon={ICONS.wallet} title="Пополнения" sub="Счета и переводы в TON" onClick={go(() => nav.push({ name: "topup" }))} />
           <Row icon={ICONS.list} title="Операции по балансу" sub="Списания, возвраты, зачисления" onClick={go(() => nav.push({ name: "history" }))} />
         </div>
