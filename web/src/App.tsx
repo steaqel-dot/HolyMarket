@@ -1,4 +1,6 @@
 import { Hub } from "./screens/Hub";
+import { Favorites } from "./screens/Favorites";
+import { useFavs } from "./fav";
 import { startMotionGate } from "./motion";
 import { refreshMedia, useMediaVersion } from "./media";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -33,6 +35,7 @@ export type Route =
   | { name: "catalog"; cat: string; q?: string }
   | { name: "search" }
   | { name: "hub" }
+  | { name: "fav" }
   | { name: "profile" }
   | { name: "history" }
   | { name: "item"; id: number }
@@ -94,6 +97,7 @@ export function App() {
     refreshMe, me, meta,
   };
   useBackButton(stack.length > 1 ? nav.back : null);
+  const favCount = useFavs().length;
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(scrollY > 8);
@@ -108,26 +112,24 @@ export function App() {
     return <div className="center"><Notice title="Не удалось открыть магазин" text={fatal.message} action="Повторить" onAction={() => location.reload()} /></div>;
   }
 
-  const tabs: { r: Route; label: string; icon: string }[] = [
+  const tabs: { r: Route; label: string; icon: string; badge?: number }[] = [
     { r: { name: "home" }, label: "Главная", icon: ICONS.home },
-    { r: { name: "hub" }, label: "Общее", icon: ICONS.grid },
-    { r: { name: "orders" }, label: "Покупки", icon: ICONS.bag },
+    { r: { name: "hub" }, label: "Каталог", icon: ICONS.grid },
+    { r: { name: "fav" }, label: "Избранное", icon: ICONS.heart, badge: favCount },
     { r: { name: "profile" }, label: "Профиль", icon: ICONS.user },
     ...(me?.isAdmin ? [{ r: { name: "admin" } as Route, label: "Админ", icon: ICONS.shield }] : []),
   ];
-  const root = stack[0].name;
+  // Purchases and balance history live inside the profile.
+  const root = stack[0].name === "orders" || stack[0].name === "history" ? "profile" : stack[0].name;
   void route;
   const showTabs = stack.length === 1;
 
   return (
     <div className={`app ${showTabs ? "with-tabs" : ""}`}>
       <header className={`top ${scrolled || stack.length > 1 ? "scrolled" : ""}`}>
-        {root === "home" && showTabs ? (
-          <div className="today">
-            <span>{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</span>
-            <b>Сегодня</b>
-          </div>
-        ) : <div className="brand"><i className="logo" aria-hidden="true">H</i><span>Holy<b>Market</b></span></div>}
+        <button className="brand2" onClick={() => nav.tab({ name: "home" })} aria-label="HolyMarket — на главную">
+          <i className="logo2" aria-hidden="true" /><span>HOLY<b>MARKET</b></span>
+        </button>
         {me && (
           <div className="top-right">
             <button className="balance" onClick={() => nav.push({ name: "topup" })} aria-label="Пополнить баланс">
@@ -152,6 +154,7 @@ export function App() {
             <button key={t.r.name} className={root === t.r.name ? "on" : ""} onClick={() => nav.tab(t.r)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={t.icon} /></svg>
               <span>{t.label}</span>
+              {t.badge ? <i className="tab-badge">{t.badge > 99 ? "99+" : t.badge}</i> : null}
             </button>
           ))}
         </nav>
@@ -168,6 +171,7 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "catalog": return <Catalog nav={nav} active={active} initial={r.cat} initialQ={r.q} />;
     case "search": return <SearchScreen nav={nav} active={active} />;
     case "hub": return <Hub nav={nav} active={active} />;
+    case "fav": return <Favorites nav={nav} />;
     case "profile": return <Profile nav={nav} active={active} />;
     case "history": return <BalanceHistory active={active} />;
     case "item": return <ItemScreen id={r.id} nav={nav} active={active} />;

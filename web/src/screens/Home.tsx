@@ -1,216 +1,141 @@
-import { useEffect, useRef, useState } from "react";
+// Home: masthead with search, the shop's directions, platforms, live lots.
+import { useEffect, useState } from "react";
 import type { Nav } from "../App";
 import { api, type ListItem } from "../api";
-import { gradientOf } from "../format";
-import { money } from "../money";
-import { haptic } from "../tg";
-import { Mark } from "../ui/kit";
-import { lotBg } from "../categoryBg";
-import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
+import { fmtN, useCounts } from "../counts";
+import { media } from "../media";
+import { rentMeta, type RentMeta } from "../rent";
 import { smmMeta } from "../smm";
 import { fragMeta, type FragMeta } from "../stars";
-import { PremiumIcon, StarIcon } from "./Stars";
-import { Icon, ICONS } from "../ui/parts";
-import { HitArt } from "../ui/HitArt";
+import { haptic } from "../tg";
+import { CatTile, type TileSize } from "../ui/CatTile";
+import { LotCard, LotSkeletons } from "../ui/LotCard";
 
-const HIT_PLATFORMS = 6;
-const HIT_EVERY = 6000;
-type HitData = { items: ListItem[] | null; min: number | null; err: string | null };
-const EMPTY: HitData = { items: null, min: null, err: null };
-
-const RENT_TITLE: Record<string, string> = { numbers: "Анонимные номера", usernames: "Юзернеймы", gifts: "Подарки" };
+const LAYOUT: TileSize[] = ["hero", "sq", "sq", "wide", "sq", "sq"];
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const cats = nav.meta?.categories ?? [];
+  const counts = useCounts();
+  const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
+  // Platforms by size of the assortment, the biggest first.
+  const ranked = [...cats].sort((a, b) => (counts?.[b.slug] ?? 0) - (counts?.[a.slug] ?? 0));
+  const shown = ranked.slice(0, LAYOUT.length);
   const first = cats[0];
-  const hitCats = cats.slice(0, HIT_PLATFORMS);
-  const [data, setData] = useState<Record<string, HitData>>({});
-  const asked = useRef(new Set<string>());
-  const load = (slug: string) => {
-    if (asked.current.has(slug)) return;
-    asked.current.add(slug);
-    const put = (p: Partial<HitData>) => setData((d) => ({ ...d, [slug]: { ...(d[slug] ?? EMPTY), ...p } }));
-    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=newest&page=1`)
-      .then((r) => put({ items: r.items }))
-      .catch((e) => { put({ err: e.message }); asked.current.delete(slug); });
-    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=cheap&page=1`)
-      .then((r) => put({ min: r.items[0]?.price ?? null }))
-      .catch(() => {});
-  };
-
-  // The hit card turns through the first platforms on its own; a swipe or a
-  // tap pauses that for a while. Data for a platform loads just before it shows.
-  const [idx, setIdx] = useState(0);
-  const [prev, setPrev] = useState<number | null>(null);
-  const touched = useRef(0);
-  const go = (n: number) => {
-    if (!hitCats.length) return;
-    setPrev(idx); setIdx((n + hitCats.length) % hitCats.length);
-  };
-  useEffect(() => {
-    const cur = hitCats[idx], next = hitCats[(idx + 1) % Math.max(hitCats.length, 1)];
-    if (cur) load(cur.slug);
-    if (next) load(next.slug);
-  }, [idx, hitCats.map((c) => c.slug).join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!active || hitCats.length < 2) return;
-    const t = setInterval(() => {
-      if (document.hidden || Date.now() - touched.current < 9000) return;
-      setIdx((i) => { setPrev(i); return (i + 1) % hitCats.length; });
-    }, HIT_EVERY);
-    return () => clearInterval(t);
-  }, [active, hitCats.length]);
-
-  useEffect(() => {
-    if (prev == null) return;
-    const t = setTimeout(() => setPrev(null), 800);
-    return () => clearTimeout(t);
-  }, [prev, idx]);
-
-  const cur = hitCats[idx];
-  const curData = cur ? data[cur.slug] : undefined;
-  const curItems = cur && curData?.items ? curData.items.filter((it) => it.category === cur.slug) : null;
-  const hit = curItems?.length ? [...curItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
-
-  // "Popular" stays on the first platform.
-  const firstItems = first ? data[first.slug]?.items ?? null : null;
-  const freshErr = first ? data[first.slug]?.err ?? null : null;
-  const byViews = firstItems ? [...firstItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
-  const popular = byViews ? byViews.slice(0, 10) : null;
-
-  const swipe = useRef<number | null>(null);
-  const swiped = useRef(false);
 
   const [rent, setRent] = useState<RentMeta | null>(null);
-  useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
-  const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
   const [smmOn, setSmmOn] = useState(false);
-  useEffect(() => { if (active) smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {}); }, [active, nav.me?.isAdmin]);
-
   const [frag, setFrag] = useState<FragMeta | null>(null);
-  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    rentMeta().then(setRent).catch(() => {});
+    smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {});
+    fragMeta().then(setFrag).catch(() => {});
+  }, [active, nav.me?.isAdmin]);
+  const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
+  const starsOn = !!frag?.available && (frag.stars.enabled || (frag.premium.enabled && frag.premium.periods.length > 0));
 
-  const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
-  const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
+  // Popular now: the most viewed fresh lots of the first platform.
+  const [popular, setPopular] = useState<ListItem[] | null>(null);
+  const [popErr, setPopErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!first || popular) return;
+    api<{ items: ListItem[] }>(`/accounts/search?category=${first.slug}&sort=newest&page=1`)
+      .then((r) => setPopular([...r.items].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 6)))
+      .catch((e) => setPopErr(e.message));
+  }, [first, popular]);
+
+  const go = (fn: () => void) => () => { haptic("light"); fn(); };
+  const openCat = (slug: string) => go(() => nav.push({ name: "catalog", cat: slug }));
+  const games = cats.filter((c) => (c.group ?? "games") === "games").length;
+  const social = cats.filter((c) => c.group === "social").length;
+  let n = 1;
+  const num = () => String(++n).padStart(2, "0");
 
   return (
-    <div className="home">
-      <div className="band rise">
-        {!cur ? <div className="hit sk" aria-busy="true" />
-          : (
-            <div className="hit live" role="button" tabIndex={0}
-              onPointerDown={(e) => { swipe.current = e.clientX; swiped.current = false; touched.current = Date.now(); }}
-              onPointerUp={(e) => {
-                const dx = swipe.current == null ? 0 : e.clientX - swipe.current;
-                swipe.current = null;
-                if (Math.abs(dx) > 40) { swiped.current = true; haptic("select"); go(idx + (dx < 0 ? 1 : -1)); }
-              }}
-              onClick={() => { if (!swiped.current) open(cur.slug); }}
-              onKeyDown={(e) => e.key === "Enter" && open(cur.slug)}>
-              {prev != null && hitCats[prev] && prev !== idx && (
-                <div className="hit-layer out" key={`p${prev}`}><HitArt slug={hitCats[prev].slug} mark={hitCats[prev].mark} items={data[hitCats[prev].slug]?.items ?? null} /></div>
-              )}
-              <div className="hit-layer in" key={`c${idx}`}>
-                <HitArt slug={cur.slug} mark={cur.mark} items={curData?.items ?? null} />
-              </div>
-              <div className="hit-copy" key={`t${idx}`}>
-                <div className="hit-kicker">ХИТ НЕДЕЛИ · {cur.title.toUpperCase()}</div>
-                <div className="hit-title">{`Аккаунты ${cur.title}\n${curData?.min != null ? `от ${money(curData.min)}` : "с гарантией"}`}</div>
-              </div>
-              {hitCats.length > 1 && (
-                <div className="hit-dots" aria-hidden="true">{hitCats.map((c, i) => <i key={c.slug} className={i === idx ? "on" : ""} />)}</div>
-              )}
-              {hit ? (
-                <button className="hit-strip" key={`s${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(hit.id); }}>
-                  <Mark mark={hit.mark} image={hit.image} cat={hit.category} size={42} />
-                  <span className="t"><b>{hit.title}</b><span>{hit.guarantee ? `Гарантия ${hit.guarantee}` : "Выдача сразу"}</span></span>
-                  <span className="price-pill">{money(hit.price)}</span>
-                </button>
-              ) : !curData?.err && !(curData?.items && curData.items.length === 0) && <div className="hit-strip sk-strip" aria-busy="true" />}
-            </div>
-          )}
-      </div>
+    <div className="home2">
+      <section className="mast band rise">
+        <p className="kicker">Маркетплейс цифровых товаров</p>
+        <h1 className="mast-title">Аккаунты, звёзды и&nbsp;сервисы — <em>в&nbsp;одном месте</em></h1>
+        <button className="mast-search" onClick={go(() => nav.push({ name: "search" }))}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
+          <span>Игра, ранг, скин, ник…</span>
+          <kbd>Поиск</kbd>
+        </button>
+        <dl className="mast-stats">
+          <div><dt>Лотов</dt><dd>{total != null ? fmtN(total) : "—"}</dd></div>
+          <div><dt>Платформ</dt><dd>{cats.length || "—"}</dd></div>
+          <div><dt>Выдача</dt><dd>сразу</dd></div>
+        </dl>
+      </section>
 
-      {cats.length > 0 && (
-        <div className="chips scroll band">
-          {cats.map((c) => <button key={c.slug} className="chip" onClick={() => open(c.slug)}>{c.title}</button>)}
-        </div>
-      )}
-
-      {first && (
-        <>
-          <div className="shelf-head band">
-            <h2>Популярное</h2>
-            <button className="link" onClick={() => open(first.slug)}>Все</button>
-          </div>
-          <div className="posters scroll band">
-            {freshErr ? <p className="small muted">{freshErr}</p>
-              : !popular ? Array.from({ length: 3 }, (_, i) => <div key={i} className="poster"><div className="poster-cover sk" /></div>)
-              : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
-              : popular.map((it) => <Poster key={it.id} it={it} onOpen={() => openItem(it.id)} />)}
-          </div>
-        </>
-      )}
-
-      <div className="shelf-head band"><h2>{rentCats.length ? "Аренда в Telegram" : "Сервисы"}</h2></div>
-      <div className="band">
-        <div className="glist glass">
-          {first && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
-              <span className="glist-ic accounts"><Icon d={ICONS.game} /></span>
-              <span className="glist-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {rentCats.map((c) => (
-            <button key={c.slug} className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
-              <span className={`glist-ic ${c.slug}`}>{RENT_MARK[c.slug]}</span>
-              <span className="glist-t"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          ))}
-          {frag?.available && frag.stars.enabled && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
-              <span className="glist-ic stars" aria-hidden="true"><StarIcon /></span>
-              <span className="glist-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
-              <span className="glist-ic premium" aria-hidden="true"><PremiumIcon /></span>
-              <span className="glist-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
+      <section className="band">
+        <div className="sec"><h2>Направления</h2></div>
+        <div className="dirs">
+          <button className="dir dir-acc" onClick={go(() => nav.push({ name: "accounts" }))}>
+            {media("hub.accounts") && <img className="dir-img" src={media("hub.accounts")!} alt="" decoding="async" />}
+            <span className="dir-n">01</span>
+            <span className="dir-t"><b>Аккаунты</b><span>{games} игровых · {social} соцсетей</span></span>
+            {total != null && <span className="dir-big">{fmtN(total)}<small>лотов в наличии</small></span>}
+          </button>
+          {starsOn && (
+            <button className="dir dir-stars" onClick={go(() => nav.push({ name: "stars", kind: frag!.stars.enabled ? "stars" : "premium" }))}>
+              <span className="dir-n">{num()}</span>
+              <span className="dir-t"><b>{frag!.stars.enabled && frag!.premium.enabled ? "Stars и Premium" : frag!.stars.enabled ? "Telegram Stars" : "Telegram Premium"}</b><span>На любой @username</span></span>
             </button>
           )}
           {smmOn && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
-              <span className="glist-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
-              <span className="glist-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
+            <button className="dir dir-smm" onClick={go(() => nav.push({ name: "smm" }))}>
+              {media("hub.smm") && <img className="dir-img" src={media("hub.smm")!} alt="" decoding="async" />}
+              <span className="dir-n">{num()}</span>
+              <span className="dir-t"><b>Накрутка</b><span>Подписчики, просмотры, реакции</span></span>
+            </button>
+          )}
+          {rentCats.length > 0 && (
+            <button className="dir dir-rent" onClick={go(() => nav.push({ name: "rent", cat: rentCats[0].slug }))}>
+              {media("hub.gifts") && <img className="dir-img" src={media("hub.gifts")!} alt="" decoding="async" />}
+              <span className="dir-n">{num()}</span>
+              <span className="dir-t"><b>Аренда в Telegram</b><span>{rentCats.map((c) => c.title).join(" · ")}</span></span>
             </button>
           )}
         </div>
-      </div>
-    </div>
-  );
-}
+      </section>
 
-function Poster({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
-  const [broken, setBroken] = useState(false);
-  const [bgBroken, setBgBroken] = useState(false);
-  const bg = lotBg(it.category, it.id);
-  const sub = it.summary.slice(0, 2).map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ");
-  return (
-    <button className="poster" onClick={onOpen}>
-      <div className="poster-cover" style={{ background: gradientOf(it.category, it.mark) }}>
-        {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} />
-          : bg && !bgBroken ? <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
-          : <span className="lot-mark">{it.mark}</span>}
-        <span className="poster-price">{money(it.price)}</span>
-      </div>
-      <b>{it.title}</b>
-      {sub && <span className="sub">{sub}</span>}
-    </button>
+      {shown.length > 0 && (
+        <section className="band">
+          <div className="sec">
+            <h2>Платформы</h2>
+            <button className="link" onClick={go(() => nav.tab({ name: "hub" }))}>Все {cats.length}</button>
+          </div>
+          <div className="tiles2">
+            {shown.map((c, i) => (
+              <CatTile key={c.slug} slug={c.slug} title={c.title} count={counts?.[c.slug] ?? null} size={LAYOUT[i]} index={i} onOpen={openCat(c.slug)} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {first && (
+        <section className="band">
+          <div className="sec">
+            <h2>Популярное сейчас</h2>
+            <button className="link" onClick={openCat(first.slug)}>{first.title}</button>
+          </div>
+          <div className="lc-list">
+            {popErr ? <p className="small muted">{popErr}</p>
+              : !popular ? <LotSkeletons n={3} />
+              : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
+              : popular.map((it) => <LotCard key={it.id} it={it} onOpen={go(() => nav.push({ name: "item", id: it.id }))} />)}
+          </div>
+        </section>
+      )}
+
+      <section className="band">
+        <div className="promise">
+          <div><b>Проверка</b><span>Цена и наличие сверяются перед оплатой</span></div>
+          <div><b>Сразу</b><span>Данные для входа — после оплаты</span></div>
+          <div><b>Возврат</b><span>Если покупка не прошла — деньги на баланс</span></div>
+        </div>
+      </section>
+    </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, ApiError, type Category, type ListItem } from "../api";
-import { gradientOf } from "../format";
 import { inputToUsd, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
-import { CatImg, Notice, Sheet } from "../ui/kit";
+import { Notice, Sheet } from "../ui/kit";
+import { CatHero } from "../ui/CatTile";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id>_max, <toggleId>
@@ -90,13 +90,7 @@ export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: 
 
   return (
     <div className="catalog">
-      <div className="page-head band">
-        <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}><CatImg slug={cat} fallback={category?.mark} /></div>
-        <div>
-          <h1>{category?.title ?? ""}</h1>
-          <p className="muted small">Проверенные аккаунты. Данные для входа — сразу после оплаты.</p>
-        </div>
-      </div>
+      <CatHero slug={cat} title={category?.title ?? ""} total={total} />
 
       <div className="search band">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
@@ -120,12 +114,12 @@ export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: 
       {error && items.length === 0 ? (
         <Notice title="Каталог недоступен" text={error.message} action="Повторить" onAction={() => load(1)} />
       ) : items.length === 0 && loading ? (
-        <div className="grid band"><LotSkeletons n={6} /></div>
+        <div className="lc-list band"><LotSkeletons n={6} /></div>
       ) : items.length === 0 ? (
         <Notice title="Ничего не нашлось" text="Измените запрос или ослабьте фильтры." action={activeCount ? "Сбросить фильтры" : undefined} onAction={() => setFilters({})} />
       ) : (
         <>
-          <div className="grid band">
+          <div className="lc-list band">
             {items.map((it) => <LotCard key={it.id} it={it} onOpen={() => nav.push({ name: "item", id: it.id })} />)}
             {loading && <LotSkeletons n={2} />}
           </div>

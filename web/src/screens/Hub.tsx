@@ -1,141 +1,114 @@
-// «Общее»: the shop's sections as big cards — accounts, gift rental, SMM, Stars/Premium.
+// «Каталог»: every section of the shop — services first, then all platforms.
 import { useEffect, useState } from "react";
 import type { Nav } from "../App";
-import { catThumb } from "../categoryBg";
-import { media } from "../media";
 import { api } from "../api";
-import { rentMeta, type RentItem, type RentMeta } from "../rent";
-import { SMM_COLOR, SMM_GLYPH, SMM_PLATFORMS, SMM_TITLE, smmMeta, type SmmPlatform } from "../smm";
-import { haptic } from "../tg";
+import { useCounts } from "../counts";
+import { RENT_SUB, rentMeta, type RentItem, type RentMeta } from "../rent";
+import { SMM_PLATFORMS, SMM_TITLE, smmMeta, type SmmPlatform } from "../smm";
 import { fragMeta, type FragMeta } from "../stars";
-import { PremiumIcon, StarIcon } from "./Stars";
+import { haptic } from "../tg";
+import { CatTile } from "../ui/CatTile";
 
 export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
+  const cats = nav.meta?.categories ?? [];
+  const counts = useCounts();
   const [rent, setRent] = useState<RentMeta | null>(null);
   const [smmOn, setSmmOn] = useState(false);
   const [smmPlats, setSmmPlats] = useState<SmmPlatform[]>(SMM_PLATFORMS);
+  const [frag, setFrag] = useState<FragMeta | null>(null);
   useEffect(() => {
     if (!active) return;
     rentMeta().then(setRent).catch(() => {});
     smmMeta().then((m) => {
       setSmmOn(m.enabled || !!nav.me?.isAdmin);
       const live = SMM_PLATFORMS.filter((p) => (m.platforms.find((x) => x.id === p)?.count ?? 0) > 0);
-      if (live.length >= 6) setSmmPlats(live);
+      if (live.length) setSmmPlats(live);
     }).catch(() => {});
+    fragMeta().then(setFrag).catch(() => {});
   }, [active, nav.me?.isAdmin]);
 
-  const [frag, setFrag] = useState<FragMeta | null>(null);
-  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
-  const fragKind = frag?.stars.enabled ? "stars" : "premium";
-
+  const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled || nav.me?.isAdmin) : [];
+  const giftsOn = rentCats.some((c) => c.slug === "gifts");
   const [gifts, setGifts] = useState<string[]>([]);
-  const giftsOn = !!rent?.available && rent.categories.some((c) => c.slug === "gifts" && c.enabled);
-  const go = (fn: () => void) => () => { haptic("light"); fn(); };
   useEffect(() => {
-    if (!active || gifts.length || !(giftsOn || nav.me?.isAdmin)) return;
+    if (!active || gifts.length || !giftsOn) return;
     api<{ items: RentItem[] }>("/rent/catalog?category=gifts&sort=price_per_day")
-      .then((r) => setGifts([...new Set(r.items.map((i) => i.image).filter(Boolean) as string[])].slice(0, 16)))
+      .then((r) => setGifts([...new Set(r.items.map((i) => i.image).filter(Boolean) as string[])].slice(0, 6)))
       .catch(() => {});
-  }, [active, giftsOn, nav.me?.isAdmin, gifts.length]);
-  // Five tilted lanes of the gifts on offer, each starting from a different one.
-  const lanes = gifts.length >= 4
-    ? Array.from({ length: 5 }, (_, li) => { const k = (li * 3) % gifts.length; const l = [...gifts.slice(k), ...gifts.slice(0, k)]; return li % 2 ? l.reverse() : l; })
-    : null;
-  const covers = ["steam", "fortnite", "riot"].map(catThumb).filter(Boolean) as string[];
+  }, [active, giftsOn, gifts.length]);
+
+  const go = (fn: () => void) => () => { haptic("light"); fn(); };
+  const games = cats.filter((c) => (c.group ?? "games") === "games");
+  const social = cats.filter((c) => c.group === "social");
 
   return (
-    <div className="hub">
-      <div className="hero band">
-        <h1>Общее</h1>
-        <p className="muted">Все разделы магазина в одном месте.</p>
-      </div>
+    <div className="hub2">
+      <section className="band page-title rise">
+        <p className="kicker">{cats.length} платформ · услуги Telegram</p>
+        <h1>Каталог</h1>
+      </section>
 
       <div className="band">
-        <button className="search hub-search" onClick={go(() => nav.push({ name: "search" }))}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 4.2 12.6l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" /></svg>
-          <span>Поиск аккаунтов</span>
+        <button className="mast-search" onClick={go(() => nav.push({ name: "search" }))}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
+          <span>Поиск по всем аккаунтам</span>
+          <kbd>Поиск</kbd>
         </button>
       </div>
 
-      <div className="band hub-cards">
-        <button className={`hub-card acc${media("hub.accounts") ? " has-img" : ""}`} onClick={go(() => nav.push({ name: "accounts" }))}>
-          <div className="hub-art" aria-hidden="true">
-            {media("hub.accounts") ? <img className="hub-img" src={media("hub.accounts")!} alt="" decoding="async" /> : (covers.length ? covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />) : <span className="hub-glyphs">{["🎮", "🕹", "👾", "🏆", "⚔"].map((g, i) => <i key={i} className={`g${i}`}>{g}</i>)}</span>)}
-          </div>
-          <div className="hub-txt">
-            <b>Аккаунты</b>
-            <span>Игровые и соцсети · с гарантией</span>
-          </div>
-          <span className="hub-go" aria-hidden="true">›</span>
-        </button>
-
-        <button className={`hub-card gifts${lanes ? " has-lanes" : ""}`} disabled={!giftsOn && !nav.me?.isAdmin} onClick={go(() => nav.push({ name: "rent", cat: "gifts" }))}>
-          <div className="hub-art" aria-hidden="true">
-            {media("hub.gifts") ? <img className="hub-img" src={media("hub.gifts")!} alt="" decoding="async" /> : lanes ? (
-              <div className="cv hub-gwall-wrap">
-                <div className="cv-wall hub-gwall">
-                  {lanes.map((lane, li) => (
-                    <div key={li} className="cv-row">
-                      <div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[46, 58, 40, 64, 52][li]}s` }}>
-                        {[...lane, ...lane, ...lane].map((src, i) => <span key={i} className="cv-cell hub-gift"><img src={src} alt="" loading="lazy" /></span>)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <><span className="hub-float f0">🎁</span><span className="hub-float f1">🧸</span><span className="hub-float f2">💎</span><span className="hub-float f3">🎀</span></>
-            )}
-          </div>
-          <div className="hub-txt">
-            <b>Аренда подарков</b>
-            <span>{giftsOn || nav.me?.isAdmin ? "Коллекционный подарок в вашем профиле" : "Скоро"}</span>
-          </div>
-          <span className="hub-go" aria-hidden="true">›</span>
-        </button>
-
-        {frag?.available && (
-          <button className="hub-card stars" onClick={go(() => nav.push({ name: "stars", kind: fragKind }))}>
-            <div className="hub-art hub-stars" aria-hidden="true">
-              <i className="s1"><StarIcon /></i><i className="s2"><StarIcon /></i><i className="s3"><PremiumIcon /></i>
-            </div>
-            <div className="hub-txt">
-              <b>{frag.stars.enabled && frag.premium.enabled ? "Stars и Premium" : frag.stars.enabled ? "Telegram Stars" : "Telegram Premium"}</b>
-              <span>Себе или в подарок по @username</span>
-            </div>
-            <span className="hub-go" aria-hidden="true">›</span>
+      <section className="band">
+        <div className="sec"><h2>Услуги</h2></div>
+        <div className="svc-list">
+          {frag?.available && frag.stars.enabled && (
+            <button className="svc-row" onClick={go(() => nav.push({ name: "stars", kind: "stars" }))}>
+              <span className="svc-ic stars" aria-hidden="true">★</span>
+              <span className="svc-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · себе или в подарок</span></span>
+              <span className="svc-go" aria-hidden="true">›</span>
+            </button>
+          )}
+          {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
+            <button className="svc-row" onClick={go(() => nav.push({ name: "stars", kind: "premium" }))}>
+              <span className="svc-ic premium" aria-hidden="true">P</span>
+              <span className="svc-t"><b>Telegram Premium</b><span>На {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
+              <span className="svc-go" aria-hidden="true">›</span>
+            </button>
+          )}
+          <button className="svc-row" disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
+            <span className="svc-ic smm" aria-hidden="true">↗</span>
+            <span className="svc-t"><b>Накрутка</b><span>{smmOn ? smmPlats.slice(0, 5).map((p) => SMM_TITLE[p]).join(", ") : "Скоро"}</span></span>
+            <span className="svc-go" aria-hidden="true">›</span>
           </button>
-        )}
+          {rentCats.map((c) => (
+            <button key={c.slug} className="svc-row" onClick={go(() => nav.push({ name: "rent", cat: c.slug }))}>
+              {c.slug === "gifts" && gifts.length > 0
+                ? <span className="svc-ic gifts-ic" aria-hidden="true"><img src={gifts[0]} alt="" loading="lazy" /></span>
+                : <span className={`svc-ic rent-${c.slug}`} aria-hidden="true">{c.slug === "numbers" ? "+888" : c.slug === "usernames" ? "@" : "G"}</span>}
+              <span className="svc-t"><b>Аренда · {c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
+              {c.slug === "gifts" && gifts.length > 1 && (
+                <span className="svc-strip" aria-hidden="true">{gifts.slice(1, 4).map((g) => <img key={g} src={g} alt="" loading="lazy" />)}</span>
+              )}
+              <span className="svc-go" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-        <button className={`hub-card smm has-lanes${media("hub.smm") ? " has-img" : ""}`} disabled={!smmOn} onClick={go(() => nav.push({ name: "smm" }))}>
-          <div className="hub-art" aria-hidden="true">
-            {media("hub.smm") ? <img className="hub-img" src={media("hub.smm")!} alt="" decoding="async" /> : (
-            <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{smmLanes(smmPlats).map((lane, li) => (
-              <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[44, 56, 38, 62, 50][li]}s` }}>
-                {[...lane, ...lane, ...lane].map((p, i) => (
-                  <span key={i} className="hub-soc" style={{ background: `linear-gradient(135deg, ${SMM_COLOR[p][0]}, ${SMM_COLOR[p][1]})` }}>
-                    <i aria-hidden="true">{SMM_GLYPH[p]}</i><b>{SMM_TITLE[p]}</b>
-                  </span>
-                ))}
-              </div></div>))}</div></div>
-            )}
-          </div>
-          <div className="hub-txt">
-            <b>Накрутка</b>
-            <span>{smmOn ? "Подписчики, просмотры и реакции" : "Скоро"}</span>
-          </div>
-          <span className="hub-go" aria-hidden="true">›</span>
-        </button>
-      </div>
+      {[{ id: "games" as const, title: "Игровые аккаунты", list: games }, { id: "social" as const, title: "Соцсети и сервисы", list: social }]
+        .filter((g) => g.list.length > 0)
+        .map((g) => (
+          <section key={g.id} className="band">
+            <div className="sec">
+              <h2>{g.title}</h2>
+              <button className="link" onClick={go(() => nav.push({ name: "accounts", group: g.id }))}>Все {g.list.length}</button>
+            </div>
+            <div className="tiles2">
+              {g.list.map((c, i) => (
+                <CatTile key={c.slug} slug={c.slug} title={c.title} count={counts?.[c.slug] ?? null}
+                  size={i === 0 ? "wide" : "sq"} onOpen={go(() => nav.push({ name: "catalog", cat: c.slug }))} />
+              ))}
+            </div>
+          </section>
+        ))}
     </div>
   );
-}
-
-/** Five lanes of network tiles, each starting at a different network. */
-function smmLanes(list: SmmPlatform[]): SmmPlatform[][] {
-  return Array.from({ length: 5 }, (_, li) => {
-    const k = (li * 4) % list.length;
-    const l = [...list.slice(k), ...list.slice(0, k)];
-    return li % 2 ? l.reverse() : l;
-  });
 }
