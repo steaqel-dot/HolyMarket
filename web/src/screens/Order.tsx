@@ -5,6 +5,7 @@ import { dateTime } from "../format";
 import { money } from "../money";
 import { openLink } from "../tg";
 import { Copy, Mark, Notice, toast } from "../ui/kit";
+import { Holi } from "../ui/HoliLazy";
 
 const FINAL = new Set(["completed", "refunded"]);
 
@@ -46,12 +47,16 @@ export function OrderScreen({ id, nav, active }: { id: string; nav: Nav; active:
   if (error && !order) return <Notice title="Заказ не найден" text={error.message} action="К покупкам" onAction={() => nav.tab({ name: "orders" })} />;
   if (!order) return <div className="band"><div className="sk line w70" style={{ height: 28 }} /></div>;
   const c = order.credentials;
+  // Holi celebrates only a purchase made just now, not every visit to an old order.
+  const fresh = Date.now() - new Date(order.createdAt).getTime() < 5 * 60_000;
 
   return (
     <article className="order">
       {order.status === "completed" && (
         <div className="success band">
-          <svg className="success-ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" /><path d="M26 41l9 9 19-20" /></svg>
+          {fresh
+            ? <Holi size={104} emotion="excited" greet="jump" />
+            : <svg className="success-ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" /><path d="M26 41l9 9 19-20" /></svg>}
           <h1>Покупка завершена</h1>
           <p className="muted small">Данные для входа ниже. Смените пароль сразу после входа.</p>
         </div>

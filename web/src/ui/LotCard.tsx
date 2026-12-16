@@ -19,19 +19,19 @@ export function LotCard({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
           <>
             <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
             <span className="lot-fx" />
-            <span className="lot-cat">{it.categoryTitle}</span>
           </>
         ) : (
           <span className="lot-mark">{it.mark}</span>
         )}
-        {it.guarantee && <span className="lot-badge">✓ {it.guarantee}</span>}
+        {it.guarantee && <span className="lot-badge">Гарантия {it.guarantee}</span>}
       </div>
       <div className="lot-body">
+        {it.categoryTitle && <span className="lot-cat">{it.categoryTitle}</span>}
         <div className="lot-title">{it.title}</div>
         {specs && <div className="lot-sub">{specs}</div>}
         <div className="lot-foot">
           <b className="lot-price">{money(it.price)}</b>
-          {it.email && <span className="lot-tag">почта</span>}
+          {it.email ? <span className="lot-tag">+ почта</span> : <span className="lot-go" aria-hidden="true">→</span>}
         </div>
       </div>
     </button>

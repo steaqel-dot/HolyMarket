@@ -12,6 +12,11 @@ import { fragMeta, type FragMeta } from "../stars";
 import { PremiumIcon, StarIcon } from "./Stars";
 import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
+import { Holi } from "../ui/HoliLazy";
+import { categoryBg } from "../categoryBg";
+import { useMediaVersion } from "../media";
+import { readRecentQueries, readViewed, type Viewed } from "../recent";
+import type { Emotion } from "../holi/types";
 
 const HIT_PLATFORMS = 6;
 const HIT_EVERY = 6000;
@@ -92,9 +97,42 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
+  useMediaVersion();
+
+  // Personal bits, read from this device whenever the home page comes back.
+  const [viewed, setViewed] = useState<Viewed[]>(readViewed);
+  const [queries, setQueries] = useState<string[]>(readRecentQueries);
+  useEffect(() => { if (active) { setViewed(readViewed()); setQueries(readRecentQueries()); } }, [active]);
+
+  const hour = new Date().getHours();
+  const name = nav.me?.firstName?.trim().split(/\s+/)[0];
+  const hello = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
+  const mood: Emotion = hour < 6 ? "sleepy" : hour < 11 ? "neutral" : "curious";
+  const big = cats.slice(0, 3);
+  const rest = cats.slice(3);
+  let n = 0;
+  const no = () => String(++n).padStart(2, "0");
 
   return (
     <div className="home">
+      <header className="mast band rise">
+        <p className="kicker">{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
+        <div className="mast-row">
+          <h1 className="display">{hello}{name ? `, ${name}` : ""}.<br /><em>Что ищем сегодня?</em></h1>
+          <Holi size={86} emotion={mood} greet={hour < 6 ? "yawn" : "hello"} look="pointer" className="mast-holi" />
+        </div>
+      </header>
+
+      <div className="band">
+        <SearchLauncher cats={cats.map((c) => c.title)} onOpen={() => { haptic("light"); nav.push({ name: "search" }); }} />
+        {queries.length > 0 && first && (
+          <div className="recent-q scroll">
+            <span className="kicker">Вы искали</span>
+            {queries.map((q) => <button key={q} className="chip" onClick={() => { haptic("light"); nav.push({ name: "catalog", cat: first.slug, q }); }}>{q}</button>)}
+          </div>
+        )}
+      </div>
+
       <div className="band rise">
         {!cur ? <div className="hit sk" aria-busy="true" />
           : (
@@ -114,8 +152,9 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
                 <HitArt slug={cur.slug} mark={cur.mark} items={curData?.items ?? null} />
               </div>
               <div className="hit-copy" key={`t${idx}`}>
-                <div className="hit-kicker">ХИТ НЕДЕЛИ · {cur.title.toUpperCase()}</div>
-                <div className="hit-title">{`Аккаунты ${cur.title}\n${curData?.min != null ? `от ${money(curData.min)}` : "с гарантией"}`}</div>
+                <div className="hit-kicker"><span>Хит недели</span><span>{String(idx + 1).padStart(2, "0")} / {String(hitCats.length).padStart(2, "0")}</span></div>
+                <div className="hit-title">{`Аккаунты ${cur.title}`}</div>
+                <div className="hit-sub">{curData?.min != null ? <>от <b>{money(curData.min)}</b> · с гарантией</> : "С гарантией и мгновенной выдачей"}</div>
               </div>
               {hitCats.length > 1 && (
                 <div className="hit-dots" aria-hidden="true">{hitCats.map((c, i) => <i key={c.slug} className={i === idx ? "on" : ""} />)}</div>
@@ -132,71 +171,155 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       </div>
 
       {cats.length > 0 && (
-        <div className="chips scroll band">
-          {cats.map((c) => <button key={c.slug} className="chip" onClick={() => open(c.slug)}>{c.title}</button>)}
-        </div>
+        <section className="sect band">
+          <div className="sect-head"><span className="idx">{no()}</span><h2>Платформы</h2><button className="link" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>Все {cats.length}</button></div>
+          <div className="cat-mosaic">
+            {big.map((c, i) => <CatTile key={c.slug} slug={c.slug} title={c.title} mark={c.mark} min={data[c.slug]?.min ?? null} big={i === 0} onOpen={() => open(c.slug)} />)}
+          </div>
+          {rest.length > 0 && (
+            <ol className="cat-index">
+              {rest.map((c, i) => (
+                <li key={c.slug}>
+                  <button onClick={() => open(c.slug)}>
+                    <span className="ci-no">{String(i + 4).padStart(2, "0")}</span>
+                    <span className="ci-mark"><Mark mark={c.mark} cat={c.slug} size={34} /></span>
+                    <b>{c.title}</b>
+                    <span className="ci-tag">{c.group === "social" ? "соцсеть" : "игры"}</span>
+                    <span className="ci-go" aria-hidden="true">→</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
       )}
 
       {first && (
-        <>
-          <div className="shelf-head band">
-            <h2>Популярное</h2>
-            <button className="link" onClick={() => open(first.slug)}>Все</button>
-          </div>
+        <section className="sect">
+          <div className="sect-head band"><span className="idx">{no()}</span><h2>Популярное в {first.title}</h2><button className="link" onClick={() => open(first.slug)}>Все</button></div>
           <div className="posters scroll band">
             {freshErr ? <p className="small muted">{freshErr}</p>
               : !popular ? Array.from({ length: 3 }, (_, i) => <div key={i} className="poster"><div className="poster-cover sk" /></div>)
               : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
-              : popular.map((it) => <Poster key={it.id} it={it} onOpen={() => openItem(it.id)} />)}
+              : popular.map((it, i) => <Poster key={it.id} it={it} rank={i + 1} onOpen={() => openItem(it.id)} />)}
           </div>
-        </>
+        </section>
       )}
 
-      <div className="shelf-head band"><h2>{rentCats.length ? "Аренда в Telegram" : "Сервисы"}</h2></div>
-      <div className="band">
-        <div className="glist glass">
-          {first && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
-              <span className="glist-ic accounts"><Icon d={ICONS.game} /></span>
-              <span className="glist-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {rentCats.map((c) => (
-            <button key={c.slug} className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
-              <span className={`glist-ic ${c.slug}`}>{RENT_MARK[c.slug]}</span>
-              <span className="glist-t"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          ))}
-          {frag?.available && frag.stars.enabled && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
-              <span className="glist-ic stars" aria-hidden="true"><StarIcon /></span>
-              <span className="glist-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
-              <span className="glist-ic premium" aria-hidden="true"><PremiumIcon /></span>
-              <span className="glist-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {smmOn && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
-              <span className="glist-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
-              <span className="glist-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
+      <section className="slab">
+        <div className="band">
+          <div className="sect-head"><span className="idx">{no()}</span><h2>{rentCats.length ? "Сервисы и аренда" : "Сервисы"}</h2></div>
+          <p className="slab-lead">Всё, что нужно для Telegram и игр, — в одном балансе.</p>
+          <div className="svc-list">
+            {first && (
+              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
+                <span className="svc-ic accounts"><Icon d={ICONS.game} /></span>
+                <span className="svc-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
+                <span className="svc-go" aria-hidden="true">→</span>
+              </button>
+            )}
+            {rentCats.map((c) => (
+              <button key={c.slug} className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
+                <span className={`svc-ic ${c.slug}`}>{RENT_MARK[c.slug]}</span>
+                <span className="svc-t"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
+                <span className="svc-go" aria-hidden="true">→</span>
+              </button>
+            ))}
+            {frag?.available && frag.stars.enabled && (
+              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
+                <span className="svc-ic stars" aria-hidden="true"><StarIcon /></span>
+                <span className="svc-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
+                <span className="svc-go" aria-hidden="true">→</span>
+              </button>
+            )}
+            {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
+              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
+                <span className="svc-ic premium" aria-hidden="true"><PremiumIcon /></span>
+                <span className="svc-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
+                <span className="svc-go" aria-hidden="true">→</span>
+              </button>
+            )}
+            {smmOn && (
+              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
+                <span className="svc-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
+                <span className="svc-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
+                <span className="svc-go" aria-hidden="true">→</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </section>
+
+      {viewed.length > 0 && (
+        <section className="sect">
+          <div className="sect-head band"><span className="idx">{no()}</span><h2>Вы смотрели</h2></div>
+          <div className="viewed scroll band">
+            {viewed.map((v) => (
+              <button key={v.id} className="vw" onClick={() => openItem(v.id)}>
+                <Mark mark={v.mark} image={v.image} cat={v.category} size={46} />
+                <span className="vw-t"><b>{v.title}</b><span>{money(v.price)}</span></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="sect band">
+        <div className="sect-head"><span className="idx">{no()}</span><h2>Почему здесь</h2></div>
+        <dl className="pledge">
+          <div><dt>0 мин</dt><dd>Данные для входа приходят сразу после оплаты</dd></div>
+          <div><dt>Гарантия</dt><dd>Проверяем лот перед списанием, иначе — возврат на баланс</dd></div>
+          <div><dt>TON · USD₮</dt><dd>Пополнение через TON Connect без комиссий магазина</dd></div>
+        </dl>
+        <button className="topup-card" onClick={() => { haptic("light"); nav.push({ name: "topup" }); }}>
+          <span className="tc-t">
+            <span className="kicker">Баланс</span>
+            <b>Пополните заранее — покупка займёт один тап</b>
+          </span>
+          <Holi size={64} emotion="happy" interactive={false} className="tc-holi" />
+        </button>
+      </section>
+
+      <p className="colophon band">HolyMarket · цифровой маркетплейс в Telegram</p>
     </div>
   );
 }
 
-function Poster({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
+/** A big platform tile: the owner's picture or the platform colours, the name set large. */
+function CatTile({ slug, title, mark, min, big, onOpen }: { slug: string; title: string; mark: string; min: number | null; big: boolean; onOpen: () => void }) {
+  const [broken, setBroken] = useState(false);
+  const bg = categoryBg(slug);
+  return (
+    <button className={`cat-tile ${big ? "big" : ""}`} style={{ background: gradientOf(slug, mark) }} onClick={onOpen}>
+      {bg && !broken ? <img src={bg.src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <span className="ct-mark" aria-hidden="true">{mark}</span>}
+      <span className="ct-copy">
+        <span className="ct-kick">{min != null ? `от ${money(min)}` : "Аккаунты"}</span>
+        <b>{title}</b>
+      </span>
+      <span className="ct-go" aria-hidden="true">→</span>
+    </button>
+  );
+}
+
+/** The search entry: a large field with suggestions turning inside it. */
+function SearchLauncher({ cats, onOpen }: { cats: string[]; onOpen: () => void }) {
+  const hints = cats.length ? cats.slice(0, 6).map((c) => `аккаунт ${c}`) : ["аккаунт Steam", "Telegram Stars", "подарки"];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (hints.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => !document.hidden && setI((x) => (x + 1) % hints.length), 2600);
+    return () => clearInterval(t);
+  }, [hints.length]);
+  return (
+    <button className="finder" onClick={onOpen} aria-label="Поиск">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
+      <span className="finder-q">Найти <span className="finder-hint" key={i}>{hints[i % hints.length]}</span></span>
+      <span className="finder-key" aria-hidden="true">Поиск</span>
+    </button>
+  );
+}
+
+function Poster({ it, rank, onOpen }: { it: ListItem; rank: number; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
   const [bgBroken, setBgBroken] = useState(false);
   const bg = lotBg(it.category, it.id);
@@ -207,8 +330,9 @@ function Poster({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
         {it.image && !broken ? <img src={it.image} alt="" loading="lazy" onError={() => setBroken(true)} />
           : bg && !bgBroken ? <img className={`lot-bg ${bg.crop ? "crop" : ""}`} src={bg.src} style={bg.pos ? { objectPosition: bg.pos } : undefined} alt="" loading="lazy" decoding="async" onError={() => setBgBroken(true)} />
           : <span className="lot-mark">{it.mark}</span>}
-        <span className="poster-price">{money(it.price)}</span>
+        <span className="poster-rank">{String(rank).padStart(2, "0")}</span>
       </div>
+      <span className="poster-price">{money(it.price)}</span>
       <b>{it.title}</b>
       {sub && <span className="sub">{sub}</span>}
     </button>

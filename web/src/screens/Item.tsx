@@ -6,6 +6,8 @@ import { money } from "../money";
 import { haptic } from "../tg";
 import { Notice, Sheet, toast } from "../ui/kit";
 import { lotBg } from "../categoryBg";
+import { rememberViewed } from "../recent";
+import { Holi } from "../ui/HoliLazy";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
   skins: "Скины", pickaxes: "Кирки", dances: "Эмоции", gliders: "Дельтапланы",
@@ -28,6 +30,7 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
     try {
       const r = await api<{ item: ItemDetail }>(`/accounts/items/${id}`);
       setItem(r.item); setPrice(r.item.price);
+      if (r.item.available) rememberViewed(r.item);
     } catch (e) { setError(e as ApiError); }
   }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -82,7 +85,7 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
           {item.images[0] ? <img src={item.images[0]} alt="" /> : <ItemBg category={item.category} id={item.id} mark={item.mark} />}
         </div>
         <div className="item-head">
-          <p className="eyebrow">{item.categoryTitle}</p>
+          <p className="eyebrow"><span>{item.categoryTitle}</span><span>Лот № {item.id}</span></p>
           <h1>{item.title}</h1>
           <p className="item-price">{price != null ? money(price) : ""}</p>
           <div className="item-status">
@@ -95,6 +98,24 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
       </div>
 
       {!item.available && <div className="band"><div className="alert">{item.unavailableReason}</div></div>}
+
+      <div className="band">
+        <dl className="facts">
+          <div><dt>Выдача</dt><dd>Сразу после оплаты</dd></div>
+          <div><dt>Гарантия</dt><dd>{item.guarantee ?? "Проверка при покупке"}</dd></div>
+          <div><dt>Почта</dt><dd>{item.email ? "В комплекте" : "Без почты"}</dd></div>
+        </dl>
+      </div>
+
+      <section className="band">
+        <div className="seller">
+          <span className="seller-ava" aria-hidden="true">H</span>
+          <span className="seller-t">
+            <b>Продаёт HolyMarket</b>
+            <span>Оплата, проверка лота и гарантия — на стороне магазина</span>
+          </span>
+        </div>
+      </section>
 
       <section className="band">
         <h2>В комплекте</h2>
@@ -120,7 +141,12 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
         </section>
       )}
 
-      <p className="band small muted">Перед оплатой мы ещё раз проверяем цену и наличие лота. Если покупка не пройдёт, деньги вернутся на баланс.</p>
+      <div className="band">
+        <div className="holi-tip">
+          <Holi size={52} emotion="curious" />
+          <p>Перед оплатой я ещё раз проверю цену и наличие лота. Если покупка не пройдёт — деньги сразу вернутся на баланс.</p>
+        </div>
+      </div>
 
       {fallback && item.available && (
         <div className="band">

@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { catThumb } from "../categoryBg";
 import { hueOf } from "../format";
 import { haptic, wa } from "../tg";
+import { Holi } from "./HoliLazy";
+import type { Emotion } from "../holi/types";
 
 /** Category picture (owner card image, upper part) in place of a letter mark. */
 export function CatImg({ slug, fallback }: { slug: string | null | undefined; fallback?: ReactNode }) {
@@ -61,9 +63,23 @@ export function Rows({ n = 6 }: { n?: number }) {
   );
 }
 
-export function Notice({ title, text, action, onAction }: { title: string; text?: string; action?: string; onAction?: () => void }) {
+/** Holi's face for a message: upset on errors, curious when a list is empty. */
+function moodOf(title: string): Emotion {
+  if (/не удалось|недоступ|не найден|ошибк|не получ/i.test(title)) return "sad";
+  if (/ничего не нашлось/i.test(title)) return "thinking";
+  if (/telegram/i.test(title)) return "happy";
+  return "curious";
+}
+
+export function Notice({ title, text, action, onAction, mood }: {
+  title: string; text?: string; action?: string; onAction?: () => void;
+  /** Holi's emotion; false hides him. Guessed from the title by default. */
+  mood?: Emotion | false;
+}) {
+  const m = mood === undefined ? moodOf(title) : mood;
   return (
-    <div className="notice">
+    <div className={`notice ${m ? "with-holi" : ""}`}>
+      {m && <Holi size={92} emotion={m} className="notice-holi" />}
       <p className="notice-title">{title}</p>
       {text && <p className="muted">{text}</p>}
       {action && <button className="btn ghost" onClick={onAction}>{action}</button>}
@@ -98,7 +114,12 @@ export function ToastHost() {
   const [t, setT] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
   const timer = useRef<number>();
   useEffect(() => { toastSet = (v) => { setT(v); clearTimeout(timer.current); timer.current = window.setTimeout(() => setT(null), 3200); }; }, []);
-  return t ? <div className={`toast ${t.kind}`} role="status">{t.text}</div> : null;
+  return t ? (
+    <div className={`toast ${t.kind}`} role="status">
+      <Holi size={34} emotion={t.kind === "ok" ? "happy" : "sad"} interactive={false} greet={t.kind === "ok" ? "jump" : undefined} key={t.text} />
+      <span>{t.text}</span>
+    </div>
+  ) : null;
 }
 
 /** Binds Telegram MainButton (or an in-page fallback when opened in a browser). */
