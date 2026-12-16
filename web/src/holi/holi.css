@@ -1,5 +1,6 @@
-.holi-box { position: relative; aspect-ratio: 200 / 206; }
+.holi-box { position: relative; aspect-ratio: 200 / 212; }
 .holi-box > svg { position: absolute; inset: 0; }
-/* small sizes: bolder lines, drop the fine details so the silhouette and eyes stay readable */
-.holi--compact .holi-line { stroke-width: 6px; }
+/* small sizes: a soft dark edge so the silhouette reads, bolder face lines, no fine details */
+.holi--compact .holi-body { stroke: #5E3AA0; stroke-width: 6px; }
+.holi--compact .holi-line { stroke-width: 4.5px; }
 .holi--compact .holi-detail, .holi--compact .holi-fx { display: none; }

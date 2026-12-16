@@ -4,10 +4,12 @@ import { CHANNELS, type Channel, type PartialPose, type Pose } from "./types";
 export const NEUTRAL: Pose = {
   x: 0, y: 0, rot: 0, sx: 1, sy: 1, hem: 1, hemSpeed: 1, drift: 0, float: 1, tempo: 1,
   faceX: 0, faceY: 0, tilt: 0,
-  lookX: 0, lookY: 0, pupil: 1, eyeScale: 1, lidL: 0.14, lidR: 0.14, lidTilt: 0, lowL: 0.06, lowR: 0.06,
-  browLY: 0, browRY: 0, browTilt: 0,
-  smile: 0.4, open: 0, mouthW: 1, skew: 0, tongue: 0,
-  armL: 30, armR: 30, armLs: 1, armRs: 1,
+  // the reference: heavy half-lowered lids, a sideways glance, a small lopsided smirk
+  lookX: 0.6, lookY: 0.05, pupil: 1, eyeScale: 1, lidL: 0.22, lidR: 0.26, lidTilt: 0, lowL: 0.04, lowR: 0.04,
+  browLY: 0, browRY: -1, browTilt: 0,
+  smile: 0.8, open: 0, mouthW: 1, skew: 0.18, tongue: 0,
+  // left hand low at the side, right hand raised in a lazy "hi"
+  armL: 36, armR: 152, armLs: 1, armRs: 1,
   blush: 0, sweat: 0, zzz: 0, sparkle: 0,
 };
 
