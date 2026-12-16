@@ -6,11 +6,9 @@ import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
-import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
+import { rentMeta, type RentMeta } from "../rent";
 import { smmMeta } from "../smm";
 import { fragMeta, type FragMeta } from "../stars";
-import { PremiumIcon, StarIcon } from "./Stars";
-import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
 
 const HIT_PLATFORMS = 6;
@@ -18,7 +16,6 @@ const HIT_EVERY = 6000;
 type HitData = { items: ListItem[] | null; min: number | null; err: string | null };
 const EMPTY: HitData = { items: null, min: null, err: null };
 
-const RENT_TITLE: Record<string, string> = { numbers: "Анонимные номера", usernames: "Юзернеймы", gifts: "Подарки" };
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const cats = nav.meta?.categories ?? [];
@@ -90,6 +87,21 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const [frag, setFrag] = useState<FragMeta | null>(null);
   useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
 
+  // «Сервисы»: round shortcuts, only for sections that are switched on.
+  const RENT_SC: Record<string, { cls: string; glyph: string; title: string }> = {
+    gifts: { cls: "gifts", glyph: "🎁", title: "Подарки" },
+    usernames: { cls: "usernames", glyph: "@", title: "Юзернеймы" },
+    numbers: { cls: "numbers", glyph: "☎", title: "Номера" },
+  };
+  const shortcuts: { id: string; cls: string; glyph: string; title: string; go: () => void }[] = [
+    { id: "accounts", cls: "accounts", glyph: "🎮", title: "Аккаунты", go: () => nav.push({ name: "accounts" }) },
+    ...(frag?.available && frag.stars.enabled ? [{ id: "stars", cls: "stars", glyph: "⭐", title: "Stars", go: () => nav.push({ name: "stars", kind: "stars" as const }) }] : []),
+    ...(frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 ? [{ id: "premium", cls: "premium", glyph: "💜", title: "Premium", go: () => nav.push({ name: "stars", kind: "premium" as const }) }] : []),
+    ...(smmOn ? [{ id: "smm", cls: "smm", glyph: "📈", title: "Накрутка", go: () => nav.push({ name: "smm" }) }] : []),
+    ...rentCats.filter((c, i) => RENT_SC[c.slug] && rentCats.findIndex((x) => x.slug === c.slug) === i).map((c) => ({ id: `rent-${c.slug}`, ...RENT_SC[c.slug], go: () => nav.push({ name: "rent", cat: c.slug }) })),
+    { id: "all", cls: "all", glyph: "＋", title: "Все", go: () => nav.tab({ name: "hub" }) },
+  ];
+
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
 
@@ -152,45 +164,24 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
         </>
       )}
 
-      <div className="shelf-head band"><h2>{rentCats.length ? "Аренда в Telegram" : "Сервисы"}</h2></div>
+      <div className="shelf-head band"><h2>Сервисы</h2></div>
       <div className="band">
-        <div className="glist glass">
-          {first && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
-              <span className="glist-ic accounts"><Icon d={ICONS.game} /></span>
-              <span className="glist-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {rentCats.map((c) => (
-            <button key={c.slug} className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
-              <span className={`glist-ic ${c.slug}`}>{RENT_MARK[c.slug]}</span>
-              <span className="glist-t"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
+        <div className="sc-grid">
+          {shortcuts.map((sc) => (
+            <button key={sc.id} className="sc-item" onClick={() => { haptic("light"); sc.go(); }}>
+              <i className={`sc-ic ${sc.cls}`} aria-hidden="true">{sc.glyph}</i>
+              <span>{sc.title}</span>
             </button>
           ))}
-          {frag?.available && frag.stars.enabled && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
-              <span className="glist-ic stars" aria-hidden="true"><StarIcon /></span>
-              <span className="glist-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
-              <span className="glist-ic premium" aria-hidden="true"><PremiumIcon /></span>
-              <span className="glist-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
-          {smmOn && (
-            <button className="glist-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
-              <span className="glist-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
-              <span className="glist-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
-              <span className="open-pill">ОТКРЫТЬ</span>
-            </button>
-          )}
         </div>
+        {frag?.available && frag.stars.enabled && (
+          <button className="sc-feat" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
+            <span className="sc-feat-gl" aria-hidden="true">⭐</span>
+            <b>Telegram Stars</b>
+            <span>Подарок другу за пару минут</span>
+            <span className="sc-feat-go">Купить</span>
+          </button>
+        )}
       </div>
     </div>
   );
