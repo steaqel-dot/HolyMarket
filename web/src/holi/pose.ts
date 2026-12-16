@@ -5,9 +5,9 @@ export const NEUTRAL: Pose = {
   x: 0, y: 0, rot: 0, sx: 1, sy: 1, hem: 1, hemSpeed: 1, drift: 0, float: 1, tempo: 1,
   faceX: 0, faceY: 0, tilt: 0,
   // the reference: heavy half-lowered lids, a sideways glance, a small lopsided smirk
-  lookX: 0.6, lookY: 0.05, pupil: 1, eyeScale: 1, lidL: 0.22, lidR: 0.26, lidTilt: 0, lowL: 0.04, lowR: 0.04,
+  lookX: 0.8, lookY: 0.15, pupil: 1, eyeScale: 1, lidL: 0.27, lidR: 0.3, lidTilt: 0, lowL: 0.04, lowR: 0.04,
   browLY: 0, browRY: -1, browTilt: 0,
-  smile: 0.8, open: 0, mouthW: 1, skew: 0.18, tongue: 0,
+  smile: 0.9, open: 0.07, mouthW: 1, skew: 0.1, tongue: 0,
   // left hand low at the side, right hand raised in a lazy "hi"
   armL: 36, armR: 152, armLs: 1, armRs: 1,
   blush: 0, sweat: 0, zzz: 0, sparkle: 0,
