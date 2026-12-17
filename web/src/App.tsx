@@ -9,6 +9,7 @@ import { Notice, Rows, ToastHost, useBackButton } from "./ui/kit";
 import { Accounts } from "./screens/Accounts";
 import { Catalog } from "./screens/Catalog";
 import { Home } from "./screens/Home";
+import { Favorites } from "./screens/Favorites";
 import { ItemScreen } from "./screens/Item";
 import { Orders } from "./screens/Orders";
 import { OrderScreen } from "./screens/Order";
@@ -35,6 +36,7 @@ export type Route =
   | { name: "hub" }
   | { name: "profile" }
   | { name: "history" }
+  | { name: "favorites" }
   | { name: "item"; id: number }
   | { name: "orders"; view?: "orders" | "rent" | "smm" }
   | { name: "order"; id: string }
@@ -167,6 +169,7 @@ function Screen({ r, nav, active }: { r: Route; nav: Nav; active: boolean }) {
     case "hub": return <Hub nav={nav} active={active} />;
     case "profile": return <Profile nav={nav} active={active} />;
     case "history": return <BalanceHistory active={active} />;
+    case "favorites": return <Favorites nav={nav} />;
     case "item": return <ItemScreen id={r.id} nav={nav} active={active} />;
     case "orders": return <Orders nav={nav} active={active} initialView={r.view} />;
     case "order": return <OrderScreen id={r.id} nav={nav} active={active} />;

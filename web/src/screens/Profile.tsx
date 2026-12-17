@@ -5,6 +5,7 @@ import { api, ApiError } from "../api";
 import { dateTime } from "../format";
 import { money, setCurrency, useMoney } from "../money";
 import { getTheme, haptic, setTheme, subscribeTheme } from "../tg";
+import { readFavs, subscribeFavs } from "../recent";
 import { Notice, Rows } from "../ui/kit";
 import { AnimatedMoney, Avatar, Icon, ICONS } from "../ui/parts";
 
@@ -12,6 +13,7 @@ export function Profile({ nav, active }: { nav: Nav; active: boolean }) {
   const me = nav.me;
   const { currency, tonUsd } = useMoney();
   const theme = useSyncExternalStore(subscribeTheme, getTheme);
+  const favCount = useSyncExternalStore(subscribeFavs, readFavs).length;
   useEffect(() => { if (active) nav.refreshMe(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = [me?.firstName].filter(Boolean).join(" ") || (me?.username ? `@${me.username}` : "Покупатель");
   const go = (fn: () => void) => () => { haptic("light"); fn(); };
@@ -39,6 +41,7 @@ export function Profile({ nav, active }: { nav: Nav; active: boolean }) {
 
         <div className="shelf-head"><h2>История</h2></div>
         <div className="group" style={{ marginTop: 12 }}>
+          <Row icon={ICONS.heart} title="Избранное" sub={favCount ? `${favCount} сохранено` : "Лоты с сердечком"} onClick={go(() => nav.push({ name: "favorites" }))} />
           <Row icon={ICONS.bag} title="Покупки" sub="Аккаунты и данные для входа" onClick={go(() => nav.tab({ name: "orders", view: "orders" }))} />
           <Row icon={ICONS.clock} title="Аренды" sub="Номера, юзернеймы и подарки" onClick={go(() => nav.tab({ name: "orders", view: "rent" }))} />
           <Row icon={ICONS.wallet} title="Пополнения" sub="Счета и переводы в TON" onClick={go(() => nav.push({ name: "topup" }))} />

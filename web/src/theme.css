@@ -476,3 +476,100 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .hub-cards > .hub-card.gifts .hub-txt b, .hub-cards > .hub-card.smm .hub-txt b { font-size: 19px; }
 .hub-cards > .hub-card.gifts .hub-txt span, .hub-cards > .hub-card.smm .hub-txt span { font-size: 12px; }
 .hub-cards > .hub-card.gifts .hub-go, .hub-cards > .hub-card.smm .hub-go { top: 12px; bottom: auto; right: 12px; width: 30px; height: 30px; font-size: 19px; }
+
+/* =====================================================================
+   Living worlds (home): one platform at a time, each a moving scene with
+   depth — far layer blurred and dim, near layer sharp — and a cinematic
+   hand-over when the platform changes.
+   ===================================================================== */
+.worlds { margin-top: 26px; }
+.world-rail { display: flex; gap: 2px; padding-bottom: 10px; }
+.world-rail button {
+  position: relative; flex: none; display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 0 12px 0 0; margin-right: 8px;
+  font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: -0.03em; color: var(--faint); transition: color 0.3s;
+}
+.world-rail button.on { color: var(--ink); }
+.wr-no { font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0; color: var(--faint); }
+.world-rail button.on .wr-no { color: var(--accent); }
+.wr-bar { position: absolute; left: 0; right: 12px; bottom: 2px; height: 2px; background: var(--line-2); overflow: hidden; border-radius: 2px; }
+.wr-bar::after { content: ""; position: absolute; inset: 0; background: var(--accent); transform-origin: left; animation: wr-fill 7s linear both; }
+@keyframes wr-fill { from { transform: scaleX(0); } }
+
+.world {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; min-height: 430px; padding: 18px;
+  border-radius: 24px; overflow: hidden; isolation: isolate; color: #fff; background: #0b0d12; text-align: left; cursor: pointer;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  box-shadow: 0 30px 60px -34px rgba(10, 12, 20, 0.8);
+}
+.world.sk { cursor: default; }
+.world-layer { position: absolute; inset: 0; z-index: -1; }
+.world-layer .cs-track, .world-layer .cs-vtrack, .world-layer [class*="cs-"] { animation-play-state: running !important; }
+.world-layer .cs-layer.back { filter: blur(2.2px); opacity: 0.32; transform: scale(0.84); }
+.world-layer .cs-layer.mid { opacity: 0.7; }
+.world-layer .cs-tilt { inset: -70px -80px 150px; }
+.cat-hero .world-layer .cs-tilt { inset: -50px -80px 60px; }
+.world-layer .cs-shade { background: linear-gradient(180deg, rgba(5, 7, 12, 0.35) 0%, rgba(5, 7, 12, 0) 22%, rgba(5, 7, 12, 0.25) 46%, rgba(5, 7, 12, 0.88) 74%, rgba(5, 7, 12, 0.96) 100%); }
+.world-layer .cs-glow { width: 90%; height: 80%; opacity: 0.55; animation: cs-breathe 7s ease-in-out infinite alternate; }
+.world-layer .cs-full { animation: cs-full-drift 18s ease-in-out infinite alternate; }
+
+/* Hand-over: the new world opens like a lens from the side it came from; the old one sinks into blur. */
+.world-layer.in { animation: world-in 0.9s var(--ease) both; }
+.world-layer.out { z-index: -2; animation: world-out 0.9s var(--ease) both; }
+@keyframes world-in {
+  from { clip-path: inset(0 0 0 calc(var(--dir, 1) * 100%) round 24px); transform: scale(1.08); }
+  to { clip-path: inset(0 0 0 0 round 24px); transform: none; }
+}
+@keyframes world-out { to { opacity: 0; transform: scale(0.94); filter: blur(8px) brightness(0.6); } }
+
+.world-copy { position: relative; display: grid; gap: 8px; animation: hm-rise 0.7s 0.15s var(--ease) both; }
+.world-copy .kicker { color: rgba(255, 255, 255, 0.7); }
+.world-title {
+  margin: 0; font-family: var(--display); font-size: clamp(44px, 14vw, 64px); font-weight: 800; letter-spacing: -0.055em; line-height: 0.9;
+  color: #fff; text-transform: none; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
+}
+.world-sub { font-size: 14px; color: rgba(255, 255, 255, 0.8); max-width: 30ch; }
+.world-stats { display: flex; gap: 0; margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.18); }
+.world-stats span { flex: 1; display: grid; gap: 2px; padding: 10px 0 2px; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(255, 255, 255, 0.6); }
+.world-stats span + span { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.14); }
+.world-stats b { font-size: 15px; font-weight: 600; text-transform: none; letter-spacing: -0.03em; color: #fff; }
+.world-lot {
+  position: relative; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 8px 8px 8px 8px; border-radius: 14px; color: #fff; text-align: left;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  animation: hm-rise 0.7s 0.25s var(--ease) both;
+}
+.world-lot .t { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.world-lot .kicker { font-size: 9.5px; color: rgba(255, 255, 255, 0.6); }
+.world-lot b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.world-lot.sk-strip { height: 58px; }
+.more-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .world-layer.in, .world-layer.out, .world-copy, .world-lot { animation: none; }
+  .world-layer [class*="cs-"] { animation: none !important; }
+  .wr-bar::after { animation: none; }
+}
+@media (min-width: 600px) { .world { min-height: 480px; } }
+
+/* Category page: the platform's world as a banner behind the title */
+.cat-hero { position: relative; display: flex; align-items: flex-end; gap: 14px; min-height: 230px; margin-top: 10px; padding: 18px; border-radius: 22px; overflow: hidden; isolation: isolate; color: #fff; background: #0b0d12; }
+.cat-hero .world-layer { z-index: -1; }
+.cat-hero-copy { flex: 1; display: grid; gap: 6px; animation: hm-rise 0.6s 0.1s var(--ease) both; }
+.cat-hero-copy .kicker { color: rgba(255, 255, 255, 0.7); }
+.cat-hero h1 { font-family: var(--display); font-size: clamp(38px, 11vw, 52px); font-weight: 800; letter-spacing: -0.055em; line-height: 0.92; }
+.cat-hero p { font-size: 13px; color: rgba(255, 255, 255, 0.78); max-width: 32ch; }
+.cat-hero .page-cover { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2); }
+
+/* Favourite heart */
+.fav { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; transition: transform 0.25s var(--ease), background-color 0.2s; }
+.fav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; transition: fill 0.2s, stroke 0.2s; }
+.fav.on svg { fill: var(--accent); stroke: var(--accent); }
+.fav:active { transform: scale(0.85); }
+.fav.on { animation: fav-pop 0.4s var(--ease); }
+@keyframes fav-pop { 40% { transform: scale(1.22); } }
+.fav-cover { position: absolute; right: 7px; top: 7px; width: 30px; height: 30px; color: #fff; background: rgba(10, 10, 12, 0.38); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.fav-cover.on { background: #fff; }
+.fav-big { width: 44px; height: 44px; border: 1px solid var(--line-2); color: var(--ink); background: var(--card); }
+.fav-big svg { width: 21px; height: 21px; }
+.fav-inline { width: 28px; height: 28px; color: var(--faint); margin-top: 2px; }
+.item-price-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

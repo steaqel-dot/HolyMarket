@@ -6,28 +6,41 @@ import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
-import { HitArt } from "../ui/HitArt";
+import { CatScene } from "../ui/CatScene";
 import { Holi } from "../ui/HoliLazy";
-import { categoryBg } from "../categoryBg";
 import { useMediaVersion } from "../media";
 import { readRecentQueries, readViewed, type Viewed } from "../recent";
 import type { Emotion } from "../holi/types";
 
-const HIT_PLATFORMS = 6;
-const HIT_EVERY = 6000;
-type HitData = { items: ListItem[] | null; min: number | null; err: string | null };
-const EMPTY: HitData = { items: null, min: null, err: null };
+/** Platforms shown as living worlds on the home page, in this order when present. */
+const WORLD_ORDER = ["steam", "telegram", "fortnite", "riot", "mihoyo", "supercell"];
+const WORLD_SUB: Record<string, string> = {
+  steam: "Библиотеки, инвентари, часы в CS2 и Dota 2",
+  telegram: "Старые аккаунты, Premium, каналы и юзернеймы",
+  fortnite: "Редкие скины, V-Bucks и боевые пропуски",
+  riot: "Ранги до Radiant, скины и VP",
+  mihoyo: "Genshin, Star Rail и ZZZ — 5★ персонажи",
+  supercell: "Brawl Stars, Clash of Clans, Clash Royale",
+};
+const WORLD_EVERY = 7000;
+type Data = { items: ListItem[] | null; min: number | null; err: string | null };
+const EMPTY: Data = { items: null, min: null, err: null };
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
+  useMediaVersion();
   const cats = nav.meta?.categories ?? [];
-  const first = cats[0];
-  const hitCats = cats.slice(0, HIT_PLATFORMS);
-  const [data, setData] = useState<Record<string, HitData>>({});
+  const worlds = [
+    ...WORLD_ORDER.map((s) => cats.find((c) => c.slug === s)).filter((c): c is NonNullable<typeof c> => !!c),
+    ...cats.filter((c) => !WORLD_ORDER.includes(c.slug)),
+  ].slice(0, 6);
+
+  // Lots per platform: newest (the world's top lot and the shelf) and the cheapest price.
+  const [data, setData] = useState<Record<string, Data>>({});
   const asked = useRef(new Set<string>());
   const load = (slug: string) => {
     if (asked.current.has(slug)) return;
     asked.current.add(slug);
-    const put = (p: Partial<HitData>) => setData((d) => ({ ...d, [slug]: { ...(d[slug] ?? EMPTY), ...p } }));
+    const put = (p: Partial<Data>) => setData((d) => ({ ...d, [slug]: { ...(d[slug] ?? EMPTY), ...p } }));
     api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=newest&page=1`)
       .then((r) => put({ items: r.items }))
       .catch((e) => { put({ err: e.message }); asked.current.delete(slug); });
@@ -35,53 +48,50 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
       .then((r) => put({ min: r.items[0]?.price ?? null }))
       .catch(() => {});
   };
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => { if (active) api<{ counts: Record<string, number> }>("/accounts/counts").then((r) => setCounts(r.counts ?? {})).catch(() => {}); }, [active]);
 
-  // The hit card turns through the first platforms on its own; a swipe or a
-  // tap pauses that for a while. Data for a platform loads just before it shows.
+  // The world turns on its own; a tap or swipe pauses that for a while.
   const [idx, setIdx] = useState(0);
   const [prev, setPrev] = useState<number | null>(null);
   const touched = useRef(0);
-  const go = (n: number) => {
-    if (!hitCats.length) return;
-    setPrev(idx); setIdx((n + hitCats.length) % hitCats.length);
+  const go = (n: number, byHand = true) => {
+    if (!worlds.length) return;
+    const next = (n + worlds.length) % worlds.length;
+    if (next === idx) return;
+    if (byHand) { touched.current = Date.now(); haptic("select"); }
+    setPrev(idx); setIdx(next);
   };
   useEffect(() => {
-    const cur = hitCats[idx], next = hitCats[(idx + 1) % Math.max(hitCats.length, 1)];
+    const cur = worlds[idx], next = worlds[(idx + 1) % Math.max(worlds.length, 1)];
     if (cur) load(cur.slug);
     if (next) load(next.slug);
-  }, [idx, hitCats.map((c) => c.slug).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [idx, worlds.map((c) => c.slug).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!active || hitCats.length < 2) return;
+    if (!active || worlds.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => {
-      if (document.hidden || Date.now() - touched.current < 9000) return;
-      setIdx((i) => { setPrev(i); return (i + 1) % hitCats.length; });
-    }, HIT_EVERY);
+      if (document.hidden || Date.now() - touched.current < 12000) return;
+      setIdx((i) => { setPrev(i); return (i + 1) % worlds.length; });
+    }, WORLD_EVERY);
     return () => clearInterval(t);
-  }, [active, hitCats.length]);
-
+  }, [active, worlds.length]);
   useEffect(() => {
     if (prev == null) return;
-    const t = setTimeout(() => setPrev(null), 800);
+    const t = setTimeout(() => setPrev(null), 950);
     return () => clearTimeout(t);
   }, [prev, idx]);
 
-  const cur = hitCats[idx];
+  const cur = worlds[idx];
   const curData = cur ? data[cur.slug] : undefined;
   const curItems = cur && curData?.items ? curData.items.filter((it) => it.category === cur.slug) : null;
-  const hit = curItems?.length ? [...curItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0] : null;
-
-  // "Popular" stays on the first platform.
-  const firstItems = first ? data[first.slug]?.items ?? null : null;
-  const freshErr = first ? data[first.slug]?.err ?? null : null;
-  const byViews = firstItems ? [...firstItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
+  const byViews = curItems ? [...curItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
+  const top = byViews?.[0] ?? null;
   const popular = byViews ? byViews.slice(0, 10) : null;
 
   const swipe = useRef<number | null>(null);
   const swiped = useRef(false);
-
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
-  useMediaVersion();
 
   // Personal bits, read from this device whenever the home page comes back.
   const [viewed, setViewed] = useState<Viewed[]>(readViewed);
@@ -92,7 +102,7 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const name = nav.me?.firstName?.trim().split(/\s+/)[0];
   const hello = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
   const mood: Emotion = hour < 6 ? "sleepy" : hour < 11 ? "neutral" : "curious";
-  const big = cats.slice(0, 3);
+  const dir = prev == null ? 1 : idx > prev ? 1 : -1;
   let n = 0;
   const no = () => String(++n).padStart(2, "0");
 
@@ -102,74 +112,87 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
         <p className="kicker">{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
         <div className="mast-row">
           <h1 className="display">{hello}{name ? `, ${name}` : ""}.<br /><em>Что ищем сегодня?</em></h1>
-          <Holi size={86} emotion={mood} greet={hour < 6 ? "yawn" : "hello"} look="pointer" className="mast-holi" />
+          <Holi size={80} emotion={mood} greet={hour < 6 ? "yawn" : "hello"} look="pointer" className="mast-holi" />
         </div>
       </header>
 
       <div className="band">
         <SearchLauncher cats={cats.map((c) => c.title)} onOpen={() => { haptic("light"); nav.push({ name: "search" }); }} />
-        {queries.length > 0 && first && (
+        {queries.length > 0 && worlds[0] && (
           <div className="recent-q scroll">
             <span className="kicker">Вы искали</span>
-            {queries.map((q) => <button key={q} className="chip" onClick={() => { haptic("light"); nav.push({ name: "catalog", cat: first.slug, q }); }}>{q}</button>)}
+            {queries.map((q) => <button key={q} className="chip" onClick={() => { haptic("light"); nav.push({ name: "catalog", cat: (cur ?? worlds[0]).slug, q }); }}>{q}</button>)}
           </div>
         )}
       </div>
 
-      <div className="band rise">
-        {!cur ? <div className="hit sk" aria-busy="true" />
-          : (
-            <div className="hit live" role="button" tabIndex={0}
-              onPointerDown={(e) => { swipe.current = e.clientX; swiped.current = false; touched.current = Date.now(); }}
+      {/* Living worlds: one platform at a time, each with its own moving scene. */}
+      <section className="worlds">
+        <div className="world-rail scroll band" role="tablist" aria-label="Платформы">
+          {worlds.map((c, i) => (
+            <button key={c.slug} role="tab" aria-selected={i === idx} className={i === idx ? "on" : ""} onClick={() => go(i)}>
+              <span className="wr-no">{String(i + 1).padStart(2, "0")}</span>{c.title}
+              {i === idx && <i className="wr-bar" key={`b${idx}`} />}
+            </button>
+          ))}
+        </div>
+        <div className="band">
+          {!cur ? <div className="world sk" aria-busy="true" /> : (
+            <div className="world" role="button" tabIndex={0} aria-label={`Открыть ${cur.title}`}
+              style={{ ["--dir" as string]: dir }}
+              onPointerDown={(e) => { swipe.current = e.clientX; swiped.current = false; }}
               onPointerUp={(e) => {
                 const dx = swipe.current == null ? 0 : e.clientX - swipe.current;
                 swipe.current = null;
-                if (Math.abs(dx) > 40) { swiped.current = true; haptic("select"); go(idx + (dx < 0 ? 1 : -1)); }
+                if (Math.abs(dx) > 40) { swiped.current = true; go(idx + (dx < 0 ? 1 : -1)); }
               }}
               onClick={() => { if (!swiped.current) open(cur.slug); }}
               onKeyDown={(e) => e.key === "Enter" && open(cur.slug)}>
-              {prev != null && hitCats[prev] && prev !== idx && (
-                <div className="hit-layer out" key={`p${prev}`}><HitArt slug={hitCats[prev].slug} mark={hitCats[prev].mark} items={data[hitCats[prev].slug]?.items ?? null} /></div>
+              {prev != null && worlds[prev] && prev !== idx && (
+                <div className="world-layer out" key={`o${prev}`}><CatScene slug={worlds[prev].slug} /></div>
               )}
-              <div className="hit-layer in" key={`c${idx}`}>
-                <HitArt slug={cur.slug} mark={cur.mark} items={curData?.items ?? null} />
+              <div className="world-layer in" key={`i${idx}`}><CatScene slug={cur.slug} /></div>
+              <div className="world-copy" key={`t${idx}`}>
+                <span className="kicker">Мир {String(idx + 1).padStart(2, "0")} / {String(worlds.length).padStart(2, "0")}</span>
+                <h2 className="world-title">{cur.title}</h2>
+                <p className="world-sub">{WORLD_SUB[cur.slug] ?? "Проверенные аккаунты с гарантией"}</p>
+                <div className="world-stats">
+                  <span><b>{curData?.min != null ? money(curData.min) : "—"}</b>от</span>
+                  <span><b>{counts[cur.slug] != null ? counts[cur.slug].toLocaleString("ru-RU") : "—"}</b>лотов</span>
+                  <span><b>0 мин</b>выдача</span>
+                </div>
               </div>
-              <div className="hit-copy" key={`t${idx}`}>
-                <div className="hit-kicker"><span>Хит недели</span><span>{String(idx + 1).padStart(2, "0")} / {String(hitCats.length).padStart(2, "0")}</span></div>
-                <div className="hit-title">{`Аккаунты ${cur.title}`}</div>
-                <div className="hit-sub">{curData?.min != null ? <>от <b>{money(curData.min)}</b> · с гарантией</> : "С гарантией и мгновенной выдачей"}</div>
-              </div>
-              {hitCats.length > 1 && (
-                <div className="hit-dots" aria-hidden="true">{hitCats.map((c, i) => <i key={c.slug} className={i === idx ? "on" : ""} />)}</div>
-              )}
-              {hit ? (
-                <button className="hit-strip" key={`s${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(hit.id); }}>
-                  <Mark mark={hit.mark} image={hit.image} cat={hit.category} size={42} />
-                  <span className="t"><b>{hit.title}</b><span>{hit.guarantee ? `Гарантия ${hit.guarantee}` : "Выдача сразу"}</span></span>
-                  <span className="price-pill">{money(hit.price)}</span>
+              {top ? (
+                <button className="world-lot" key={`l${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(top.id); }}>
+                  <Mark mark={top.mark} image={top.image} cat={top.category} size={40} />
+                  <span className="t"><span className="kicker">Хит</span><b>{top.title}</b></span>
+                  <span className="price-pill">{money(top.price)}</span>
                 </button>
-              ) : !curData?.err && !(curData?.items && curData.items.length === 0) && <div className="hit-strip sk-strip" aria-busy="true" />}
+              ) : !curData?.err && !(curData?.items && curData.items.length === 0) && <div className="world-lot sk-strip" aria-busy="true" />}
             </div>
           )}
-      </div>
+        </div>
+      </section>
 
-      {cats.length > 0 && (
-        <section className="sect band">
-          <div className="sect-head"><span className="idx">{no()}</span><h2>Платформы</h2><button className="link" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>Все {cats.length}</button></div>
-          <div className="cat-mosaic">
-            {big.map((c, i) => <CatTile key={c.slug} slug={c.slug} title={c.title} mark={c.mark} min={data[c.slug]?.min ?? null} big={i === 0} onOpen={() => open(c.slug)} />)}
+      {cur && (
+        <section className="sect">
+          <div className="sect-head band"><span className="idx">{no()}</span><h2>Популярное в {cur.title}</h2><button className="link" onClick={() => open(cur.slug)}>Все</button></div>
+          <div className="posters scroll band" key={cur.slug}>
+            {curData?.err ? <p className="small muted">{curData.err}</p>
+              : !popular ? Array.from({ length: 3 }, (_, i) => <div key={i} className="poster"><div className="poster-cover sk" /></div>)
+              : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
+              : popular.map((it, i) => <Poster key={it.id} it={it} rank={i + 1} onOpen={() => openItem(it.id)} />)}
           </div>
         </section>
       )}
 
-      {first && (
-        <section className="sect">
-          <div className="sect-head band"><span className="idx">{no()}</span><h2>Популярное в {first.title}</h2><button className="link" onClick={() => open(first.slug)}>Все</button></div>
-          <div className="posters scroll band">
-            {freshErr ? <p className="small muted">{freshErr}</p>
-              : !popular ? Array.from({ length: 3 }, (_, i) => <div key={i} className="poster"><div className="poster-cover sk" /></div>)
-              : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
-              : popular.map((it, i) => <Poster key={it.id} it={it} rank={i + 1} onOpen={() => openItem(it.id)} />)}
+      {cats.length > worlds.length && (
+        <section className="sect band">
+          <div className="sect-head"><span className="idx">{no()}</span><h2>Ещё платформы</h2><button className="link" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>Все {cats.length}</button></div>
+          <div className="more-cats">
+            {cats.filter((c) => !worlds.includes(c)).map((c) => (
+              <button key={c.slug} className="chip" onClick={() => open(c.slug)}>{c.title}</button>
+            ))}
           </div>
         </section>
       )}
@@ -209,40 +232,6 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   );
 }
 
-/** A big platform tile: the owner's picture or the platform colours, the name set large. */
-function CatTile({ slug, title, mark, min, big, onOpen }: { slug: string; title: string; mark: string; min: number | null; big: boolean; onOpen: () => void }) {
-  const [broken, setBroken] = useState(false);
-  const bg = categoryBg(slug);
-  return (
-    <button className={`cat-tile ${big ? "big" : ""}`} style={{ background: gradientOf(slug, mark) }} onClick={onOpen}>
-      {bg && !broken ? <img src={bg.src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <span className="ct-mark" aria-hidden="true">{mark}</span>}
-      <span className="ct-copy">
-        <span className="ct-kick">{min != null ? `от ${money(min)}` : "Аккаунты"}</span>
-        <b>{title}</b>
-      </span>
-      <span className="ct-go" aria-hidden="true">→</span>
-    </button>
-  );
-}
-
-/** The search entry: a large field with suggestions turning inside it. */
-function SearchLauncher({ cats, onOpen }: { cats: string[]; onOpen: () => void }) {
-  const hints = cats.length ? cats.slice(0, 6).map((c) => `аккаунт ${c}`) : ["аккаунт Steam", "Telegram Stars", "подарки"];
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    if (hints.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => !document.hidden && setI((x) => (x + 1) % hints.length), 2600);
-    return () => clearInterval(t);
-  }, [hints.length]);
-  return (
-    <button className="finder" onClick={onOpen} aria-label="Поиск">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
-      <span className="finder-q">Найти <span className="finder-hint" key={i}>{hints[i % hints.length]}</span></span>
-      <span className="finder-key" aria-hidden="true">Поиск</span>
-    </button>
-  );
-}
-
 function Poster({ it, rank, onOpen }: { it: ListItem; rank: number; onOpen: () => void }) {
   const [broken, setBroken] = useState(false);
   const [bgBroken, setBgBroken] = useState(false);
@@ -259,6 +248,23 @@ function Poster({ it, rank, onOpen }: { it: ListItem; rank: number; onOpen: () =
       <span className="poster-price">{money(it.price)}</span>
       <b>{it.title}</b>
       {sub && <span className="sub">{sub}</span>}
+    </button>
+  );
+}
+
+function SearchLauncher({ cats, onOpen }: { cats: string[]; onOpen: () => void }) {
+  const hints = cats.length ? cats.slice(0, 6).map((c) => `аккаунт ${c}`) : ["аккаунт Steam", "Telegram Stars", "подарки"];
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (hints.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => !document.hidden && setI((x) => (x + 1) % hints.length), 2600);
+    return () => clearInterval(t);
+  }, [hints.length]);
+  return (
+    <button className="finder" onClick={onOpen} aria-label="Поиск">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 105.3 11.6L20 19.3M11 4a7 7 0 017 7" /></svg>
+      <span className="finder-q">Найти <span className="finder-hint" key={i}>{hints[i % hints.length]}</span></span>
+      <span className="finder-key" aria-hidden="true">Поиск</span>
     </button>
   );
 }

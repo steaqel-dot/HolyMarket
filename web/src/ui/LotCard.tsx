@@ -3,6 +3,7 @@ import type { ListItem } from "../api";
 import { lotBg } from "../categoryBg";
 import { gradientOf } from "../format";
 import { money } from "../money";
+import { FavButton } from "./FavButton";
 
 /** Store-style lot card: neon cover, guarantee badge, title, specs, price. */
 export function LotCard({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
@@ -24,6 +25,7 @@ export function LotCard({ it, onOpen }: { it: ListItem; onOpen: () => void }) {
           <span className="lot-mark">{it.mark}</span>
         )}
         {it.guarantee && <span className="lot-badge">Гарантия {it.guarantee}</span>}
+        <FavButton it={it} className="fav-cover" />
       </div>
       <div className="lot-body">
         {it.categoryTitle && <span className="lot-cat">{it.categoryTitle}</span>}

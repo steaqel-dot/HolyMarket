@@ -7,6 +7,7 @@ import { haptic } from "../tg";
 import { Notice, Sheet, toast } from "../ui/kit";
 import { lotBg } from "../categoryBg";
 import { rememberViewed } from "../recent";
+import { FavButton } from "../ui/FavButton";
 import { Holi } from "../ui/HoliLazy";
 
 const IMAGE_TYPE_LABELS: Record<string, string> = {
@@ -87,7 +88,7 @@ export function ItemScreen({ id, nav }: { id: number; nav: Nav; active: boolean 
         <div className="item-head">
           <p className="eyebrow"><span>{item.categoryTitle}</span><span>Лот № {item.id}</span></p>
           <h1>{item.title}</h1>
-          <p className="item-price">{price != null ? money(price) : ""}</p>
+          <div className="item-price-row"><p className="item-price">{price != null ? money(price) : ""}</p><FavButton it={item} className="fav-big" /></div>
           <div className="item-status">
             {item.available ? <span className="pill ok">● В наличии</span> : <span className="pill bad">Недоступен</span>}
             {item.guarantee && <span className="pill">Гарантия {item.guarantee}</span>}

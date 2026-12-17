@@ -5,6 +5,7 @@ import { gradientOf } from "../format";
 import { inputToUsd, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
 import { CatImg, Notice, Sheet } from "../ui/kit";
+import { CatScene } from "../ui/CatScene";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id>_max, <toggleId>
@@ -90,11 +91,15 @@ export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: 
 
   return (
     <div className="catalog">
-      <div className="page-head band">
-        <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}><CatImg slug={cat} fallback={category?.mark} /></div>
-        <div>
-          <h1>{category?.title ?? ""}</h1>
-          <p className="muted small">Проверенные аккаунты. Данные для входа — сразу после оплаты.</p>
+      <div className="band">
+        <div className="cat-hero">
+          <div className="world-layer"><CatScene slug={cat} /></div>
+          <div className="cat-hero-copy">
+            <span className="kicker">Аккаунты{total ? ` · ${total.toLocaleString("ru-RU")} лотов` : ""}</span>
+            <h1>{category?.title ?? ""}</h1>
+            <p>Проверенные аккаунты. Данные для входа — сразу после оплаты.</p>
+          </div>
+          <div className="page-cover" style={{ background: gradientOf(cat, category?.mark ?? "") }}><CatImg slug={cat} fallback={category?.mark} /></div>
         </div>
       </div>
 
