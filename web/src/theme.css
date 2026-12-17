@@ -463,3 +463,21 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 [data-theme="dark"] .lot-badge { background: rgba(11, 11, 13, 0.75); color: #f3f3f4; }
 [data-theme="dark"] .wallet .btn.ghost { border-color: rgba(255, 255, 255, 0.24); }
 [data-theme="dark"] .btn.ghost { color: var(--ink); }
+
+/* «Общее»: a mosaic, not a stack — one wide card, two halves, one wide */
+.hub-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.hub-cards > .hub-card { grid-column: span 2; min-height: 200px; }
+.hub-cards.with-stars > .hub-card.gifts, .hub-cards.with-stars > .hub-card.stars,
+.hub-cards.no-stars > .hub-card.gifts, .hub-cards.no-stars > .hub-card.smm { grid-column: span 1; min-height: 228px; padding: 14px; }
+.hub-cards > .hub-card.acc { min-height: 236px; }
+.hub-cards.with-stars > .hub-card.gifts .hub-txt, .hub-cards.with-stars > .hub-card.stars .hub-txt,
+.hub-cards.no-stars > .hub-card.gifts .hub-txt, .hub-cards.no-stars > .hub-card.smm .hub-txt { max-width: 100%; }
+.hub-cards.with-stars > .hub-card.gifts .hub-txt b, .hub-cards.with-stars > .hub-card.stars .hub-txt b,
+.hub-cards.no-stars > .hub-card.gifts .hub-txt b, .hub-cards.no-stars > .hub-card.smm .hub-txt b { font-size: 19px; }
+.hub-cards.with-stars > .hub-card.gifts .hub-txt span, .hub-cards.with-stars > .hub-card.stars .hub-txt span,
+.hub-cards.no-stars > .hub-card.gifts .hub-txt span, .hub-cards.no-stars > .hub-card.smm .hub-txt span { font-size: 12px; }
+.hub-cards.with-stars > .hub-card.gifts .hub-go, .hub-cards.with-stars > .hub-card.stars .hub-go,
+.hub-cards.no-stars > .hub-card.gifts .hub-go, .hub-cards.no-stars > .hub-card.smm .hub-go { top: 12px; bottom: auto; right: 12px; width: 30px; height: 30px; font-size: 19px; }
+.hub-cards .hub-card.stars .hub-stars .s1 { right: 18px; top: 54px; }
+.hub-cards .hub-card.stars .hub-stars .s2 { right: auto; left: 10px; top: 26px; }
+.hub-cards .hub-card.stars .hub-stars .s3 { right: auto; left: 46px; top: 92px; }

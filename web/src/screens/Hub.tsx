@@ -57,7 +57,7 @@ export function Hub({ nav, active }: { nav: Nav; active: boolean }) {
         </button>
       </div>
 
-      <div className="band hub-cards">
+      <div className={`band hub-cards ${frag?.available ? "with-stars" : "no-stars"}`}>
         <button className={`hub-card acc${media("hub.accounts") ? " has-img" : ""}`} onClick={go(() => nav.push({ name: "accounts" }))}>
           <div className="hub-art" aria-hidden="true">
             {media("hub.accounts") ? <img className="hub-img" src={media("hub.accounts")!} alt="" decoding="async" /> : (covers.length ? covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />) : <span className="hub-glyphs">{["🎮", "🕹", "👾", "🏆", "⚔"].map((g, i) => <i key={i} className={`g${i}`}>{g}</i>)}</span>)}
