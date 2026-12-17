@@ -112,6 +112,7 @@ export function App() {
 
   const tabs: { r: Route; label: string; icon: string }[] = [
     { r: { name: "home" }, label: "Главная", icon: ICONS.home },
+    { r: { name: "accounts" }, label: "Каталог", icon: ICONS.compass },
     { r: { name: "hub" }, label: "Общее", icon: ICONS.grid },
     { r: { name: "orders" }, label: "Покупки", icon: ICONS.bag },
     { r: { name: "profile" }, label: "Профиль", icon: ICONS.user },

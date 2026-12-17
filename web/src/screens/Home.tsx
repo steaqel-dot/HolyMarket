@@ -1,3 +1,5 @@
+// Home: the shop window — a hero with search, the week's hit, curated
+// selections, new arrivals and one door into the category worlds.
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type ListItem } from "../api";
@@ -6,194 +8,165 @@ import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
-import { CatScene } from "../ui/CatScene";
+import { LotCard } from "../ui/LotCard";
+import { WorldScene } from "../ui/WorldScene";
 import { Holi } from "../ui/HoliLazy";
 import { useMediaVersion } from "../media";
 import { readRecentQueries, readViewed, type Viewed } from "../recent";
 import type { Emotion } from "../holi/types";
 
-/** Platforms shown as living worlds on the home page, in this order when present. */
-const WORLD_ORDER = ["steam", "telegram", "fortnite", "riot", "mihoyo", "supercell"];
-const WORLD_SUB: Record<string, string> = {
-  steam: "Библиотеки, инвентари, часы в CS2 и Dota 2",
-  telegram: "Старые аккаунты, Premium, каналы и юзернеймы",
-  fortnite: "Редкие скины, V-Bucks и боевые пропуски",
-  riot: "Ранги до Radiant, скины и VP",
-  mihoyo: "Genshin, Star Rail и ZZZ — 5★ персонажи",
-  supercell: "Brawl Stars, Clash of Clans, Clash Royale",
-};
-const WORLD_EVERY = 7000;
-type Data = { items: ListItem[] | null; min: number | null; err: string | null };
-const EMPTY: Data = { items: null, min: null, err: null };
+const FEATURED = ["steam", "telegram", "fortnite", "riot", "mihoyo", "supercell"];
+type Pick = "top" | "new" | "cheap";
+const PICKS: { id: Pick; label: string }[] = [{ id: "top", label: "Популярное" }, { id: "new", label: "Новинки" }, { id: "cheap", label: "Недорого" }];
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   useMediaVersion();
   const cats = nav.meta?.categories ?? [];
-  const worlds = [
-    ...WORLD_ORDER.map((s) => cats.find((c) => c.slug === s)).filter((c): c is NonNullable<typeof c> => !!c),
-    ...cats.filter((c) => !WORLD_ORDER.includes(c.slug)),
-  ].slice(0, 6);
+  const worlds = FEATURED.map((s) => cats.find((c) => c.slug === s)).filter((c): c is NonNullable<typeof c> => !!c);
+  const lead = worlds[0] ?? cats[0];
 
-  // Lots per platform: newest (the world's top lot and the shelf) and the cheapest price.
-  const [data, setData] = useState<Record<string, Data>>({});
-  const asked = useRef(new Set<string>());
-  const load = (slug: string) => {
-    if (asked.current.has(slug)) return;
-    asked.current.add(slug);
-    const put = (p: Partial<Data>) => setData((d) => ({ ...d, [slug]: { ...(d[slug] ?? EMPTY), ...p } }));
-    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=newest&page=1`)
-      .then((r) => put({ items: r.items }))
-      .catch((e) => { put({ err: e.message }); asked.current.delete(slug); });
-    api<{ items: ListItem[] }>(`/accounts/search?category=${slug}&sort=cheap&page=1`)
-      .then((r) => put({ min: r.items[0]?.price ?? null }))
-      .catch(() => {});
-  };
+  // Real lots of the lead platform: newest and cheapest.
+  const [fresh, setFresh] = useState<ListItem[] | null>(null);
+  const [cheap, setCheap] = useState<ListItem[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const loaded = useRef("");
+  useEffect(() => {
+    if (!active || !lead || loaded.current === lead.slug) return;
+    loaded.current = lead.slug; setErr(null);
+    api<{ items: ListItem[] }>(`/accounts/search?category=${lead.slug}&sort=newest&page=1`)
+      .then((r) => setFresh(r.items.filter((it) => it.category === lead.slug)))
+      .catch((e) => { setErr(e.message); loaded.current = ""; });
+    api<{ items: ListItem[] }>(`/accounts/search?category=${lead.slug}&sort=cheap&page=1`)
+      .then((r) => setCheap(r.items.filter((it) => it.category === lead.slug))).catch(() => {});
+  }, [active, lead?.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active) api<{ counts: Record<string, number> }>("/accounts/counts").then((r) => setCounts(r.counts ?? {})).catch(() => {}); }, [active]);
 
-  // The world turns on its own; a tap or swipe pauses that for a while.
-  const [idx, setIdx] = useState(0);
-  const [prev, setPrev] = useState<number | null>(null);
-  const touched = useRef(0);
-  const go = (n: number, byHand = true) => {
-    if (!worlds.length) return;
-    const next = (n + worlds.length) % worlds.length;
-    if (next === idx) return;
-    if (byHand) { touched.current = Date.now(); haptic("select"); }
-    setPrev(idx); setIdx(next);
-  };
-  useEffect(() => {
-    const cur = worlds[idx], next = worlds[(idx + 1) % Math.max(worlds.length, 1)];
-    if (cur) load(cur.slug);
-    if (next) load(next.slug);
-  }, [idx, worlds.map((c) => c.slug).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byViews = fresh ? [...fresh].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
+  const hit = byViews?.[0] ?? null;
+  const [pick, setPick] = useState<Pick>("top");
+  const list = pick === "top" ? byViews?.slice(1, 6) : pick === "new" ? fresh?.slice(0, 5) : cheap?.slice(0, 5);
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+
+  // The door to the catalog shows one world at a time, changing slowly.
+  const [w, setW] = useState(0);
   useEffect(() => {
     if (!active || worlds.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => {
-      if (document.hidden || Date.now() - touched.current < 12000) return;
-      setIdx((i) => { setPrev(i); return (i + 1) % worlds.length; });
-    }, WORLD_EVERY);
+    const t = setInterval(() => !document.hidden && setW((i) => (i + 1) % worlds.length), 6000);
     return () => clearInterval(t);
   }, [active, worlds.length]);
-  useEffect(() => {
-    if (prev == null) return;
-    const t = setTimeout(() => setPrev(null), 950);
-    return () => clearTimeout(t);
-  }, [prev, idx]);
+  const world = worlds[w % Math.max(worlds.length, 1)];
 
-  const cur = worlds[idx];
-  const curData = cur ? data[cur.slug] : undefined;
-  const curItems = cur && curData?.items ? curData.items.filter((it) => it.category === cur.slug) : null;
-  const byViews = curItems ? [...curItems].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : null;
-  const top = byViews?.[0] ?? null;
-  const popular = byViews ? byViews.slice(0, 10) : null;
-
-  const swipe = useRef<number | null>(null);
-  const swiped = useRef(false);
-  const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
-  const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
-
-  // Personal bits, read from this device whenever the home page comes back.
   const [viewed, setViewed] = useState<Viewed[]>(readViewed);
   const [queries, setQueries] = useState<string[]>(readRecentQueries);
   useEffect(() => { if (active) { setViewed(readViewed()); setQueries(readRecentQueries()); } }, [active]);
 
+  const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
+  const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
   const hour = new Date().getHours();
   const name = nav.me?.firstName?.trim().split(/\s+/)[0];
   const hello = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
   const mood: Emotion = hour < 6 ? "sleepy" : hour < 11 ? "neutral" : "curious";
-  const dir = prev == null ? 1 : idx > prev ? 1 : -1;
   let n = 0;
   const no = () => String(++n).padStart(2, "0");
 
   return (
     <div className="home">
-      <header className="mast band rise">
-        <p className="kicker">{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
-        <div className="mast-row">
-          <h1 className="display">{hello}{name ? `, ${name}` : ""}.<br /><em>Что ищем сегодня?</em></h1>
-          <Holi size={80} emotion={mood} greet={hour < 6 ? "yawn" : "hello"} look="pointer" className="mast-holi" />
-        </div>
-      </header>
-
-      <div className="band">
-        <SearchLauncher cats={cats.map((c) => c.title)} onOpen={() => { haptic("light"); nav.push({ name: "search" }); }} />
-        {queries.length > 0 && worlds[0] && (
-          <div className="recent-q scroll">
-            <span className="kicker">Вы искали</span>
-            {queries.map((q) => <button key={q} className="chip" onClick={() => { haptic("light"); nav.push({ name: "catalog", cat: (cur ?? worlds[0]).slug, q }); }}>{q}</button>)}
+      {/* Hero: the shop itself — what it is, how much is in it, where to search. */}
+      <section className="band">
+        <div className="front">
+          <i className="front-glow" aria-hidden="true" />
+          <div className="front-top">
+            <span className="kicker">{hello}{name ? `, ${name}` : ""}</span>
+            <Holi size={74} emotion={mood} greet={hour < 6 ? "yawn" : "hello"} look="pointer" className="front-holi" />
           </div>
-        )}
-      </div>
-
-      {/* Living worlds: one platform at a time, each with its own moving scene. */}
-      <section className="worlds">
-        <div className="world-rail scroll band" role="tablist" aria-label="Платформы">
-          {worlds.map((c, i) => (
-            <button key={c.slug} role="tab" aria-selected={i === idx} className={i === idx ? "on" : ""} onClick={() => go(i)}>
-              <span className="wr-no">{String(i + 1).padStart(2, "0")}</span>{c.title}
-              {i === idx && <i className="wr-bar" key={`b${idx}`} />}
-            </button>
-          ))}
-        </div>
-        <div className="band">
-          {!cur ? <div className="world sk" aria-busy="true" /> : (
-            <div className="world" role="button" tabIndex={0} aria-label={`Открыть ${cur.title}`}
-              style={{ ["--dir" as string]: dir }}
-              onPointerDown={(e) => { swipe.current = e.clientX; swiped.current = false; }}
-              onPointerUp={(e) => {
-                const dx = swipe.current == null ? 0 : e.clientX - swipe.current;
-                swipe.current = null;
-                if (Math.abs(dx) > 40) { swiped.current = true; go(idx + (dx < 0 ? 1 : -1)); }
-              }}
-              onClick={() => { if (!swiped.current) open(cur.slug); }}
-              onKeyDown={(e) => e.key === "Enter" && open(cur.slug)}>
-              {prev != null && worlds[prev] && prev !== idx && (
-                <div className="world-layer out" key={`o${prev}`}><CatScene slug={worlds[prev].slug} /></div>
-              )}
-              <div className="world-layer in" key={`i${idx}`}><CatScene slug={cur.slug} /></div>
-              <div className="world-copy" key={`t${idx}`}>
-                <span className="kicker">Мир {String(idx + 1).padStart(2, "0")} / {String(worlds.length).padStart(2, "0")}</span>
-                <h2 className="world-title">{cur.title}</h2>
-                <p className="world-sub">{WORLD_SUB[cur.slug] ?? "Проверенные аккаунты с гарантией"}</p>
-                <div className="world-stats">
-                  <span><b>{curData?.min != null ? money(curData.min) : "—"}</b>от</span>
-                  <span><b>{counts[cur.slug] != null ? counts[cur.slug].toLocaleString("ru-RU") : "—"}</b>лотов</span>
-                  <span><b>0 мин</b>выдача</span>
-                </div>
-              </div>
-              {top ? (
-                <button className="world-lot" key={`l${idx}`} onClick={(e) => { e.stopPropagation(); if (!swiped.current) openItem(top.id); }}>
-                  <Mark mark={top.mark} image={top.image} cat={top.category} size={40} />
-                  <span className="t"><span className="kicker">Хит</span><b>{top.title}</b></span>
-                  <span className="price-pill">{money(top.price)}</span>
-                </button>
-              ) : !curData?.err && !(curData?.items && curData.items.length === 0) && <div className="world-lot sk-strip" aria-busy="true" />}
+          <h1 className="front-title">Цифровой маркет<br /><em>без лишнего шума.</em></h1>
+          <p className="front-lead">Игровые аккаунты, Telegram Stars, Premium и подарки. Проверка перед оплатой, выдача сразу.</p>
+          <div className="front-stats">
+            <span><b>{total ? total.toLocaleString("ru-RU") : "—"}</b>лотов</span>
+            <span><b>{cats.length || "—"}</b>платформ</span>
+            <span><b>0 мин</b>выдача</span>
+          </div>
+          <SearchLauncher cats={cats.map((c) => c.title)} onOpen={() => { haptic("light"); nav.push({ name: "search" }); }} />
+          {queries.length > 0 && lead && (
+            <div className="recent-q scroll">
+              <span className="kicker">Вы искали</span>
+              {queries.map((q) => <button key={q} className="chip" onClick={() => { haptic("light"); nav.push({ name: "catalog", cat: lead.slug, q }); }}>{q}</button>)}
             </div>
           )}
         </div>
       </section>
 
-      {cur && (
+      {/* The week's hit: one lot, set large. */}
+      {lead && (
+        <section className="sect band">
+          <div className="sect-head"><span className="idx">{no()}</span><h2>Хит недели</h2><button className="link" onClick={() => open(lead.slug)}>{lead.title}</button></div>
+          {err ? <p className="small muted">{err}</p> : !hit ? <div className="feature sk" aria-busy="true" /> : (
+            <button className="feature" onClick={() => openItem(hit.id)}>
+              <FeatureCover it={hit} />
+              <span className="feature-copy">
+                <span className="kicker">{hit.categoryTitle} · {hit.guarantee ? `гарантия ${hit.guarantee}` : "выдача сразу"}</span>
+                <b>{hit.title}</b>
+                {hit.summary.length > 0 && <span className="feature-sub">{hit.summary.slice(0, 2).map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ")}</span>}
+                <span className="feature-foot"><span className="feature-price">{money(hit.price)}</span><span className="feature-go">Смотреть →</span></span>
+              </span>
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Selections: a ranked list, not another grid of cards. */}
+      {lead && (
+        <section className="sect band">
+          <div className="sect-head"><span className="idx">{no()}</span><h2>Подборки</h2></div>
+          <div className="picks" role="tablist">
+            {PICKS.map((p) => <button key={p.id} role="tab" aria-selected={pick === p.id} className={pick === p.id ? "on" : ""} onClick={() => { haptic("select"); setPick(p.id); }}>{p.label}</button>)}
+          </div>
+          <ol className="ranked" key={pick}>
+            {!list ? Array.from({ length: 5 }, (_, i) => <li key={i} className="rk sk-row"><span className="sk line w70" /></li>)
+              : list.length === 0 ? <li className="small muted">Пока нет предложений.</li>
+              : list.map((it, i) => (
+                <li key={it.id}>
+                  <button className="rk" onClick={() => openItem(it.id)}>
+                    <span className="rk-no">{String(i + 1).padStart(2, "0")}</span>
+                    <Mark mark={it.mark} image={it.image} cat={it.category} size={44} />
+                    <span className="rk-t"><b>{it.title}</b><span>{it.summary.slice(0, 2).map((s) => `${s.label.toLowerCase()} ${s.value}`).join(" · ") || it.categoryTitle}</span></span>
+                    <span className="rk-price">{money(it.price)}</span>
+                  </button>
+                </li>
+              ))}
+          </ol>
+        </section>
+      )}
+
+      {/* One door into the category worlds. */}
+      {world && (
+        <section className="sect band">
+          <button className="door" onClick={() => { haptic("light"); nav.tab({ name: "accounts" }); }}>
+            <span className="door-world" key={world.slug}><WorldScene slug={world.slug} /></span>
+            <span className="door-copy">
+              <span className="kicker">Каталог · {cats.length} платформ</span>
+              <b>Миры категорий</b>
+              <span>Сейчас: {world.title}</span>
+            </span>
+            <span className="door-go" aria-hidden="true">→</span>
+          </button>
+        </section>
+      )}
+
+      {fresh && fresh.length > 0 && lead && (
         <section className="sect">
-          <div className="sect-head band"><span className="idx">{no()}</span><h2>Популярное в {cur.title}</h2><button className="link" onClick={() => open(cur.slug)}>Все</button></div>
-          <div className="posters scroll band" key={cur.slug}>
-            {curData?.err ? <p className="small muted">{curData.err}</p>
-              : !popular ? Array.from({ length: 3 }, (_, i) => <div key={i} className="poster"><div className="poster-cover sk" /></div>)
-              : popular.length === 0 ? <p className="small muted">Пока нет предложений.</p>
-              : popular.map((it, i) => <Poster key={it.id} it={it} rank={i + 1} onOpen={() => openItem(it.id)} />)}
+          <div className="sect-head band"><span className="idx">{no()}</span><h2>Только что в {lead.title}</h2><button className="link" onClick={() => open(lead.slug)}>Все</button></div>
+          <div className="posters scroll band">
+            {fresh.slice(0, 8).map((it, i) => <Poster key={it.id} it={it} rank={i + 1} onOpen={() => openItem(it.id)} />)}
           </div>
         </section>
       )}
 
-      {cats.length > worlds.length && (
+      {cheap && cheap.length > 3 && (
         <section className="sect band">
-          <div className="sect-head"><span className="idx">{no()}</span><h2>Ещё платформы</h2><button className="link" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>Все {cats.length}</button></div>
-          <div className="more-cats">
-            {cats.filter((c) => !worlds.includes(c)).map((c) => (
-              <button key={c.slug} className="chip" onClick={() => open(c.slug)}>{c.title}</button>
-            ))}
-          </div>
+          <div className="sect-head"><span className="idx">{no()}</span><h2>До первой покупки</h2></div>
+          <div className="grid">{cheap.slice(0, 4).map((it) => <LotCard key={it.id} it={it} onOpen={() => openItem(it.id)} />)}</div>
         </section>
       )}
 
@@ -229,6 +202,18 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
 
       <p className="colophon band">HolyMarket · цифровой маркетплейс в Telegram</p>
     </div>
+  );
+}
+
+function FeatureCover({ it }: { it: ListItem }) {
+  const [broken, setBroken] = useState(false);
+  const bg = lotBg(it.category, it.id);
+  return (
+    <span className="feature-cover" style={{ background: gradientOf(it.category, it.mark) }}>
+      {it.image && !broken ? <img src={it.image} alt="" onError={() => setBroken(true)} />
+        : bg ? <img src={bg.src} alt="" onError={() => setBroken(true)} />
+        : <span className="feature-mark">{it.mark}</span>}
+    </span>
   );
 }
 

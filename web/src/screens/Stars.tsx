@@ -294,7 +294,7 @@ export function StarIcon({ small, big }: { small?: boolean; big?: boolean }) {
   const id = useId();
   return (
     <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
-      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe27a" /><stop offset="1" stopColor="#f5a10a" /></linearGradient></defs>
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe27a" /><stop offset="1" stopColor="#eab308" /></linearGradient></defs>
       <path fill={`url(#${id})`} d="M12 2.2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.1l-5.9 3.2 1.3-6.6L2.5 9.1l6.6-.8z" />
     </svg>
   );

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Nav } from "../App";
 import { api, type Meta } from "../api";
-import { catThumb } from "../categoryBg";
 import { media } from "../media";
 import { haptic } from "../tg";
-import { CatScene } from "../ui/CatScene";
+import { WorldScene } from "../ui/WorldScene";
 
 const TAGLINE: Record<string, string> = {
   telegram: "Premium, Stars, старые аккаунты",
@@ -38,7 +37,7 @@ type Group = "games" | "social";
 const SOCIAL_TILE: Record<string, { g: string; c: [string, string] }> = {
   telegram: { g: "✈", c: ["#3aa9f5", "#1d7fd8"] }, discord: { g: "☺", c: ["#818cf8", "#4f46e5"] },
   tiktok: { g: "♪", c: ["#22d3ee", "#f43f5e"] }, instagram: { g: "◎", c: ["#f7a541", "#d62f8a"] },
-  chatgpt: { g: "✦", c: ["#34d399", "#059669"] }, gifts: { g: "★", c: ["#fbbf24", "#ea580c"] },
+  chatgpt: { g: "✦", c: ["#34d399", "#059669"] }, gifts: { g: "★", c: ["#fde047", "#7c3aed"] },
   vpn: { g: "⛨", c: ["#2dd4bf", "#0f766e"] },
 };
 
@@ -49,7 +48,6 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
   const social = all.filter((c) => c.group === "social");
   if (!group) {
     const open = (g: Group) => () => { haptic("light"); nav.push({ name: "accounts", group: g }); };
-    const covers = ["steam", "fortnite", "riot"].map((s) => catThumb(s)).filter((x): x is string => !!x);
     const list = social.length ? social : [];
     const lanes = list.length >= 3 ? Array.from({ length: 4 }, (_, li) => {
       const k = (li * 2) % list.length; const l = [...list.slice(k), ...list.slice(0, k)]; return li % 2 ? l.reverse() : l;
@@ -65,7 +63,7 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
             <div className="hub-art" aria-hidden="true">
               {media("acc.games")
                 ? <img className="hub-img" src={media("acc.games")!} alt="" decoding="async" />
-                : (covers.length ? covers.map((src, i) => <img key={src} className={`hub-cover c${i}`} src={src} alt="" loading="lazy" />) : <span className="hub-glyphs">{["🎮", "🕹", "👾", "🏆", "⚔"].map((g, i) => <i key={i} className={`g${i}`}>{g}</i>)}</span>)}
+                : <WorldScene slug="steam" />}
             </div>
             <div className="hub-txt">
               <b>Игровые аккаунты</b>
@@ -75,7 +73,7 @@ export function Accounts({ nav, group }: { nav: Nav; group?: Group }) {
           </button>
           <button className={`hub-card social has-lanes${media("acc.social") ? " has-img" : ""}`} onClick={open("social")}>
             <div className="hub-art" aria-hidden="true">
-              {media("acc.social") ? <img className="hub-img" src={media("acc.social")!} alt="" decoding="async" /> : lanes && (
+              {media("acc.social") ? <img className="hub-img" src={media("acc.social")!} alt="" decoding="async" /> : !lanes ? <WorldScene slug="telegram" /> : (
                 <div className="cv hub-gwall-wrap"><div className="cv-wall hub-gwall">{lanes.map((lane, li) => (
                   <div key={li} className="cv-row"><div className={`cv-track${li % 2 ? " rev" : ""}`} style={{ animationDuration: `${[40, 52, 36, 58][li]}s` }}>
                     {[...lane, ...lane, ...lane, ...lane].map((c, i) => {
@@ -127,24 +125,24 @@ const LOOK: Record<string, { obj: string; c1: string; c2: string }> = {
   fortnite: { obj: "fortnite", c1: "#7c3aed", c2: "#c084fc" },
   riot: { obj: "riot", c1: "#e11d48", c2: "#fb7185" },
   mihoyo: { obj: "mihoyo", c1: "#7c3aed", c2: "#f0abfc" },
-  supercell: { obj: "supercell", c1: "#f59e0b", c2: "#fde68a" },
+  supercell: { obj: "supercell", c1: "#eab308", c2: "#fde68a" },
   epicgames: { obj: "gamepad", c1: "#64748b", c2: "#e2e8f0" },
   battlenet: { obj: "gamepad", c1: "#0284c7", c2: "#7dd3fc" },
-  ea: { obj: "gamepad", c1: "#ea580c", c2: "#fdba74" },
+  ea: { obj: "gamepad", c1: "#7c3aed", c2: "#c4b5fd" },
   uplay: { obj: "gamepad", c1: "#4f46e5", c2: "#a5b4fc" },
   socialclub: { obj: "gamepad", c1: "#ca8a04", c2: "#fde047" },
   roblox: { obj: "voxel", c1: "#475569", c2: "#cbd5e1" },
   minecraft: { obj: "voxel", c1: "#16a34a", c2: "#86efac" },
   "world-of-tanks": { obj: "shield", c1: "#65a30d", c2: "#d9f99d" },
-  "wot-blitz": { obj: "shield", c1: "#d97706", c2: "#fcd34d" },
+  "wot-blitz": { obj: "shield", c1: "#ca8a04", c2: "#fcd34d" },
   "escape-from-tarkov": { obj: "crate", c1: "#78716c", c2: "#d6d3d1" },
-  warface: { obj: "crate", c1: "#ea580c", c2: "#fdba74" },
+  warface: { obj: "crate", c1: "#7c3aed", c2: "#c4b5fd" },
   // No 3D object for these: the drawn scene is used.
   discord: { obj: "-", c1: "#6366f1", c2: "#a5b4fc" },
   tiktok: { obj: "-", c1: "#0891b2", c2: "#f472b6" },
   instagram: { obj: "-", c1: "#db2777", c2: "#f9a8d4" },
   chatgpt: { obj: "-", c1: "#059669", c2: "#6ee7b7" },
-  gifts: { obj: "-", c1: "#ea580c", c2: "#fcd34d" },
+  gifts: { obj: "-", c1: "#7c3aed", c2: "#fcd34d" },
   vpn: { obj: "-", c1: "#0f766e", c2: "#5eead4" },
 };
 function lookOf(slug: string) {
@@ -204,7 +202,7 @@ function AccCard({ c, wide, onOpen }: { c: Cat; wide?: boolean; onOpen: () => vo
       ) : (
         <span className="ac-stage" aria-hidden="true">
           <span className="ac-halo" />
-          <span className="ac-obj-fallback">{run || seen ? <CatScene slug={c.slug} /> : null}</span>
+          <span className="ac-obj-fallback">{run || seen ? <WorldScene slug={c.slug} /> : null}</span>
         </span>
       )}
       <span className="ac-foot">

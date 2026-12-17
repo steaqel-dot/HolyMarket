@@ -114,14 +114,14 @@ const SVG = {
   pad: <svg viewBox="0 0 24 24"><path d="M7 8h10a5 5 0 015 5v1a3 3 0 01-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 012 14v-1a5 5 0 015-5zM7 11v3M5.5 12.5h3M16 12h.01M18 13.5h.01" /></svg>,
 };
 
-const AV = ["#f97316", "#a855f7", "#22c55e", "#0ea5e9", "#ec4899", "#eab308", "#14b8a6", "#6366f1"];
+const AV = ["#8b5cf6", "#a855f7", "#22c55e", "#0ea5e9", "#ec4899", "#eab308", "#14b8a6", "#6366f1"];
 
 const THEMES: Record<string, Theme> = {
   steam: {
     bg: "linear-gradient(135deg,#0b1a2c,#1b4f84 55%,#3d8fd6)", dot: "#66c0f4",
     tags: ["Уровень Steam 42", "CS2 Prime", "Инвентарь $120", "Steam Guard", "Родная почта", "1 200 часов", "Значки 38", "Без VAC"],
     tile: (i) => ({
-      bg: pick(["linear-gradient(160deg,#1e3a8a,#3b82f6)", "linear-gradient(160deg,#7c2d12,#f97316)", "linear-gradient(160deg,#14532d,#22c55e)", "linear-gradient(160deg,#4c1d95,#a855f7)", "linear-gradient(160deg,#7f1d1d,#ef4444)"], i),
+      bg: pick(["linear-gradient(160deg,#1e3a8a,#3b82f6)", "linear-gradient(160deg,#4c1d95,#8b5cf6)", "linear-gradient(160deg,#14532d,#22c55e)", "linear-gradient(160deg,#4c1d95,#a855f7)", "linear-gradient(160deg,#7f1d1d,#ef4444)"], i),
       body: SVG.pad, label: pick(["CS2", "Dota 2", "Rust", "GTA V", "PUBG", "Elden Ring", "RDR 2", "Apex"], i),
     }),
   },
@@ -138,7 +138,7 @@ const THEMES: Record<string, Theme> = {
     bg: "linear-gradient(135deg,#1e0b4b,#6d28d9 55%,#c084fc)", dot: "#fde047",
     tags: ["V-Bucks 13 500", "Black Knight", "Renegade Raider", "Боевой пропуск", "Save the World", "Уровень 210", "120 скинов", "Эмоции 64"],
     tile: (i) => ({
-      bg: pick(["linear-gradient(160deg,#b45309,#fbbf24)", "linear-gradient(160deg,#6b21a8,#c084fc)", "linear-gradient(160deg,#1e40af,#60a5fa)", "linear-gradient(160deg,#166534,#4ade80)"], i),
+      bg: pick(["linear-gradient(160deg,#854d0e,#fde047)", "linear-gradient(160deg,#6b21a8,#c084fc)", "linear-gradient(160deg,#1e40af,#60a5fa)", "linear-gradient(160deg,#166534,#4ade80)"], i),
       body: SVG.person, label: pick(["Легенд.", "Эпич.", "Редкий", "Необычн."], i),
     }),
   },
@@ -146,23 +146,23 @@ const THEMES: Record<string, Theme> = {
     bg: "linear-gradient(135deg,#2a0710,#be123c 55%,#fb7185)", dot: "#fecdd3",
     tags: ["Radiant", "Immortal 3", "VP 5 350", "Ascendant 2", "LoL · Diamond", "Prime Vandal", "Все агенты", "Чистая история"],
     tile: (i) => ({
-      bg: pick(["linear-gradient(160deg,#fde68a,#f59e0b)", "linear-gradient(160deg,#9f1239,#f43f5e)", "linear-gradient(160deg,#065f46,#34d399)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#4c1d95,#a78bfa)"], i),
+      bg: pick(["linear-gradient(160deg,#fde68a,#eab308)", "linear-gradient(160deg,#9f1239,#f43f5e)", "linear-gradient(160deg,#065f46,#34d399)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#4c1d95,#a78bfa)"], i),
       body: SVG.shield, label: pick(["Radiant", "Immortal", "Ascendant", "Diamond", "Platinum"], i),
     }),
   },
   supercell: {
-    bg: "linear-gradient(135deg,#0f2a6b,#1d4ed8 55%,#f59e0b)", dot: "#fde68a",
+    bg: "linear-gradient(135deg,#0f2a6b,#1d4ed8 55%,#eab308)", dot: "#fde68a",
     tags: ["Brawl Stars", "35 000 кубков", "Clash Royale", "Король 14", "Clash of Clans", "Ратуша 16", "Все бойцы", "Supercell ID"],
     tile: (i) => ({
-      bg: pick(["linear-gradient(160deg,#b45309,#fbbf24)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#7e22ce,#e879f9)"], i),
+      bg: pick(["linear-gradient(160deg,#854d0e,#fde047)", "linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#7e22ce,#e879f9)"], i),
       body: pick([SVG.trophy, SVG.crown, SVG.gem], i), label: pick(["Кубки", "Корона", "Гемы"], i),
     }),
   },
   mihoyo: {
-    bg: "linear-gradient(135deg,#2b1404,#b45309 55%,#fbbf24)", dot: "#fef3c7",
+    bg: "linear-gradient(135deg,#2b1404,#854d0e 55%,#fde047)", dot: "#fef3c7",
     tags: ["Genshin · AR 60", "Honkai: Star Rail", "Zenless Zone Zero", "5★ персонажи ×12", "Примогемы 24 000", "Сигнатурное оружие", "Все регионы"],
     tile: (i) => ({
-      bg: pick(["linear-gradient(160deg,#b45309,#fde68a)", "linear-gradient(160deg,#6d28d9,#c4b5fd)", "linear-gradient(160deg,#0e7490,#67e8f9)"], i),
+      bg: pick(["linear-gradient(160deg,#854d0e,#fde68a)", "linear-gradient(160deg,#6d28d9,#c4b5fd)", "linear-gradient(160deg,#0e7490,#67e8f9)"], i),
       body: SVG.star, label: pick(["5★", "4★", "5★"], i),
     }),
   },

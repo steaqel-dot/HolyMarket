@@ -1,6 +1,6 @@
 /* =====================================================================
    HolyMarket — Premium Commerce × Editorial × Tech.
-   White (or black) surfaces, graphite slabs, one restrained orange.
+   Black, graphite and white surfaces; violet is the one brand accent.
    Display: Inter Tight · Text: Inter · Labels and numbers: JetBrains Mono.
    This layer loads after styles.css and redefines its tokens and the shared
    components; screen-specific art (scenes, conveyors) keeps its own rules.
@@ -27,10 +27,11 @@
   --line-2: rgba(18, 19, 22, 0.18);
   --soft: rgba(18, 19, 22, 0.05);
 
-  --accent: #ff5a1f;
-  --accent-ink: #d9460f;
-  --accent-soft: rgba(255, 90, 31, 0.1);
-  --accent-line: rgba(255, 90, 31, 0.45);
+  --accent: #7c5cff;
+  --accent-ink: #5b3df0;
+  --accent-soft: rgba(124, 92, 255, 0.1);
+  --accent-line: rgba(124, 92, 255, 0.45);
+  --violet-glow: rgba(124, 92, 255, 0.35);
   --on-accent: #ffffff;
   --btn-bg: var(--graphite);
   --btn-fg: #ffffff;
@@ -74,8 +75,8 @@
   --line: rgba(255, 255, 255, 0.09);
   --line-2: rgba(255, 255, 255, 0.18);
   --soft: rgba(255, 255, 255, 0.06);
-  --accent-ink: #ff7a45;
-  --accent-soft: rgba(255, 90, 31, 0.16);
+  --accent-ink: #a493ff;
+  --accent-soft: rgba(124, 92, 255, 0.16);
   --btn-bg: #f3f3f4;
   --btn-fg: #0b0b0d;
   --solid: #f3f3f4;
@@ -266,7 +267,7 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .hit-copy { padding-top: 14px; }
 .hit-kicker { display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); padding-right: 0; }
 .hit-kicker span:first-child { display: inline-flex; align-items: center; gap: 8px; color: #fff; }
-.hit-kicker span:first-child::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(255, 90, 31, 0.25); }
+.hit-kicker span:first-child::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.25); }
 .hit-title { font-family: var(--display); font-size: clamp(30px, 8.6vw, 40px); font-weight: 700; letter-spacing: -0.045em; line-height: 0.98; margin-top: 12px; max-width: 11ch; }
 .hit-sub { position: relative; z-index: 1; margin-top: 10px; font-size: 14px; color: rgba(255, 255, 255, 0.78); }
 .hit-sub b { color: #fff; font-family: var(--mono); font-weight: 600; }
@@ -573,3 +574,227 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .fav-big svg { width: 21px; height: 21px; }
 .fav-inline { width: 28px; height: 28px; color: var(--faint); margin-top: 2px; }
 .item-price-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* =====================================================================
+   Category worlds (WorldScene). Transform/opacity-only motion; far layers
+   blurred and dim, near layers sharp. Paused off screen by the motion gate.
+   ===================================================================== */
+.ws { position: absolute; inset: 0; overflow: hidden; contain: paint; background: #07080c; }
+.ws > i, .ws > span, .ws > svg { position: absolute; display: block; pointer-events: none; }
+.ws-sky { inset: 0; }
+.ws-shade { inset: 0; z-index: 5; background: linear-gradient(180deg, rgba(5, 6, 10, 0.2) 0%, rgba(5, 6, 10, 0) 26%, rgba(5, 6, 10, 0.18) 48%, rgba(5, 6, 10, 0.86) 76%, rgba(5, 6, 10, 0.95) 100%); }
+.ws-full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: cs-full-drift 18s ease-in-out infinite alternate; }
+
+.ws-lane { position: absolute; left: 0; right: 0; z-index: 2; }
+.ws-track { display: flex; align-items: center; gap: 10px; width: max-content; padding-right: 10px; will-change: transform; animation: ws-move 40s linear infinite; }
+.ws-track.rev { animation-direction: reverse; }
+@keyframes ws-move { to { transform: translate3d(-50%, 0, 0); } }
+.ws-lane.far { top: 8%; opacity: 0.38; filter: blur(2px); transform: scale(0.82); transform-origin: 50% 0; }
+.ws-lane.mid { top: 22%; opacity: 0.8; }
+.ws-lane.near { top: 44%; }
+.ws-lane.tags { top: 60%; opacity: 0.9; }
+
+.ws-tag {
+  flex: none; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 9px; white-space: nowrap;
+  font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: #fff; letter-spacing: -0.01em;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+
+/* Steam — a game room: monitor glow, a floor grid running toward you, shelves of games, an inventory row */
+.ws-steam .ws-sky { background: radial-gradient(90% 70% at 70% 0%, #2a75bb 0%, #173a63 38%, #0b1220 75%); }
+.ws-monitor { left: 10%; right: 10%; top: -20%; height: 70%; border-radius: 50%; background: radial-gradient(closest-side, rgba(102, 192, 244, 0.45), transparent); filter: blur(10px); animation: ws-breathe 6s ease-in-out infinite alternate; }
+.ws-floor {
+  left: -50%; right: -50%; bottom: -10%; height: 70%; z-index: 1; transform: perspective(300px) rotateX(62deg); transform-origin: 50% 100%;
+  background-image: linear-gradient(rgba(102, 192, 244, 0.28) 1px, transparent 1px), linear-gradient(90deg, rgba(102, 192, 244, 0.28) 1px, transparent 1px);
+  background-size: 44px 44px; animation: ws-grid 6s linear infinite;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 60%); mask-image: linear-gradient(180deg, transparent, #000 60%);
+}
+@keyframes ws-grid { to { background-position: 0 44px; } }
+.ws-cover { flex: none; position: relative; width: 58px; height: 80px; border-radius: 8px; display: flex; align-items: flex-end; padding: 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 20px -10px rgba(0, 0, 0, 0.6); }
+.ws-cover b { font-family: var(--display); font-size: 11px; font-weight: 700; color: #fff; line-height: 1.05; }
+.ws-cover.big { width: 74px; height: 102px; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px; }
+.ws-cover.big b { font-size: 13px; }
+.ws-cover em { font-style: normal; font-family: var(--mono); font-size: 8px; color: rgba(255, 255, 255, 0.7); }
+.ws-item { flex: none; position: relative; width: 78px; height: 58px; border-radius: 8px; padding: 6px; display: flex; align-items: flex-end; background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)); border: 1px solid rgba(255, 255, 255, 0.16); overflow: hidden; }
+.ws-item i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--r); box-shadow: 0 0 12px var(--r); }
+.ws-item::before { content: ""; position: absolute; right: -10px; top: -10px; width: 46px; height: 46px; border-radius: 50%; background: var(--r); opacity: 0.35; filter: blur(10px); }
+.ws-item b { position: relative; font-family: var(--mono); font-size: 10px; font-weight: 600; color: #fff; }
+.ws-steam .ws-lane.near { top: 50%; }
+
+/* Telegram — a daylight sky: sun, clouds, paper planes, people with @names and IDs */
+.ws-telegram .ws-sky { background: linear-gradient(180deg, #1c4f8f 0%, #2f7fd0 38%, #67b5ee 70%, #a9dbf8 100%); }
+.ws-sun { right: -10%; top: -18%; width: 70%; height: 70%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0)); filter: blur(6px); }
+.ws-clouds { inset: 0; }
+.ws-clouds i { position: absolute; display: block; width: 46%; height: 18%; border-radius: 50%; background: rgba(255, 255, 255, 0.55); filter: blur(14px); animation: ws-cloud 38s linear infinite; }
+.ws-clouds .c0 { top: 14%; left: -50%; }
+.ws-clouds .c1 { top: 36%; left: -50%; width: 60%; animation-duration: 52s; animation-delay: -20s; opacity: 0.7; }
+.ws-clouds .c2 { top: 58%; left: -50%; width: 38%; animation-duration: 44s; animation-delay: -8s; }
+.ws-clouds .c3 { top: 4%; left: -50%; width: 30%; animation-duration: 60s; animation-delay: -34s; opacity: 0.6; }
+@keyframes ws-cloud { to { transform: translate3d(350%, 0, 0); } }
+.ws-planes { inset: 0; z-index: 3; }
+.ws-planes i { position: absolute; display: block; width: 22px; height: 22px; color: #fff; left: -10%; animation: ws-fly 16s linear infinite; }
+.ws-planes i svg { width: 100%; height: 100%; fill: rgba(255, 255, 255, 0.9); stroke: rgba(30, 80, 140, 0.5); stroke-width: 1; stroke-linejoin: round; }
+.ws-planes .p0 { top: 30%; }
+.ws-planes .p1 { top: 12%; width: 14px; height: 14px; animation-duration: 22s; animation-delay: -9s; opacity: 0.7; }
+.ws-planes .p2 { top: 52%; width: 18px; height: 18px; animation-duration: 19s; animation-delay: -4s; }
+@keyframes ws-fly { from { transform: translate3d(0, 30px, 0) rotate(-8deg); } to { transform: translate3d(520px, -60px, 0) rotate(-14deg); } }
+.ws-ava { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 14px; color: #fff; margin-right: 18px; }
+.ws-user { flex: none; display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 10px 24px -12px rgba(20, 60, 120, 0.5); }
+.ws-user > i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-family: var(--display); font-weight: 700; font-size: 12px; color: #fff; }
+.ws-user > span { display: grid; line-height: 1.15; }
+.ws-user b { font-size: 12.5px; font-weight: 600; color: #0f172a; }
+.ws-user em { font-style: normal; font-family: var(--mono); font-size: 9.5px; color: #64748b; }
+.ws-telegram .ws-lane.far { top: 10%; }
+.ws-telegram .ws-lane.mid { top: 24%; transform: scale(0.88); transform-origin: 50% 0; opacity: 0.85; }
+.ws-telegram .ws-lane.near { top: 42%; }
+
+/* Fortnite — an original floating island at dusk with a violet storm and falling supply drops */
+.ws-fortnite .ws-sky { background: linear-gradient(180deg, #2e1065 0%, #6d28d9 36%, #c026d3 66%, #f0abfc 100%); }
+.ws-storm { right: -40%; top: -30%; width: 110%; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(from 0deg, rgba(76, 29, 149, 0.9), rgba(192, 38, 211, 0.4), rgba(76, 29, 149, 0.9), rgba(30, 16, 54, 0.6), rgba(76, 29, 149, 0.9)); filter: blur(18px); opacity: 0.75; animation: ws-spin 30s linear infinite; }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
+.ws-island { left: 8%; right: 8%; top: 6%; width: 84%; z-index: 2; filter: drop-shadow(0 24px 30px rgba(30, 10, 60, 0.5)); animation: ws-bob 6s ease-in-out infinite alternate; }
+@keyframes ws-bob { to { transform: translate3d(0, -10px, 0); } }
+.ws-drops { inset: 0; z-index: 3; }
+.ws-drops i { position: absolute; top: -20%; width: 22px; height: 20px; border-radius: 3px; background: linear-gradient(160deg, #60a5fa, #1d4ed8); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.2); animation: ws-drop 9s linear infinite; }
+.ws-drops i b { position: absolute; left: 50%; bottom: 100%; width: 30px; height: 18px; margin-left: -15px; margin-bottom: 8px; border-radius: 15px 15px 4px 4px; background: rgba(255, 255, 255, 0.85); }
+.ws-drops i b::after { content: ""; position: absolute; left: 14px; top: 100%; width: 1px; height: 9px; background: rgba(255, 255, 255, 0.7); }
+.ws-drops .d0 { left: 16%; }
+.ws-drops .d1 { left: 74%; animation-delay: -4s; animation-duration: 11s; transform: scale(0.8); }
+.ws-drops .d2 { left: 46%; animation-delay: -7s; animation-duration: 13s; opacity: 0.6; }
+@keyframes ws-drop { to { transform: translate3d(0, 520px, 0); } }
+.ws-fortnite .ws-lane.near { top: 60%; }
+.ws-tag.r0 { background: rgba(234, 179, 8, 0.3); }
+.ws-tag.r1 { background: rgba(168, 85, 247, 0.35); }
+.ws-tag.r2 { background: rgba(59, 130, 246, 0.35); }
+
+/* Valorant / LoL — a red arena: angled walls, sweeping beams, rank emblems, VP */
+.ws-riot .ws-sky { background: radial-gradient(90% 70% at 50% 10%, #e11d48 0%, #7f1d1d 40%, #12060a 80%); }
+.ws-walls { inset: 0; width: 100%; height: 100%; z-index: 1; }
+.ws-beam { top: -30%; left: 50%; width: 30%; height: 140%; background: linear-gradient(180deg, rgba(255, 70, 85, 0.5), transparent 70%); filter: blur(10px); transform-origin: 50% 0; animation: ws-sweep 7s ease-in-out infinite alternate; }
+.ws-beam.b1 { animation-delay: -3.5s; opacity: 0.6; }
+@keyframes ws-sweep { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+.ws-riot .ws-floor { background-image: linear-gradient(rgba(255, 70, 85, 0.32) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 70, 85, 0.32) 1px, transparent 1px); }
+.ws-rank { flex: none; display: grid; justify-items: center; gap: 4px; width: 70px; margin-right: 6px; }
+.ws-rank i { width: 40px; height: 40px; background: linear-gradient(160deg, var(--a), var(--b)); clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); box-shadow: 0 0 20px var(--b); }
+.ws-rank b { font-family: var(--mono); font-size: 10px; font-weight: 600; color: #fff; text-transform: uppercase; letter-spacing: 0.04em; }
+.ws-riot .ws-lane.mid { top: 18%; }
+.ws-riot .ws-lane.near { top: 48%; }
+.ws-tag.hot { background: rgba(255, 70, 85, 0.35); border-color: rgba(255, 120, 130, 0.5); }
+.ws-cross { left: 50%; top: 38%; width: 26px; height: 26px; margin-left: -13px; z-index: 3; opacity: 0.8; background: linear-gradient(#fff, #fff) 50% 0 / 2px 8px no-repeat, linear-gradient(#fff, #fff) 50% 100% / 2px 8px no-repeat, linear-gradient(#fff, #fff) 0 50% / 8px 2px no-repeat, linear-gradient(#fff, #fff) 100% 50% / 8px 2px no-repeat; animation: ws-aim 5s ease-in-out infinite alternate; }
+@keyframes ws-aim { 50% { transform: translate3d(40px, -10px, 0); } to { transform: translate3d(-50px, 14px, 0); } }
+
+/* Genshin / Star Rail / ZZZ — a starry sky with a constellation, a turning star ring and elemental orbs */
+.ws-mihoyo .ws-sky { background: radial-gradient(80% 60% at 70% 10%, #4338ca 0%, #1e1b4b 45%, #070616 85%); }
+.ws-const { left: 6%; top: 6%; width: 88%; z-index: 1; animation: ws-breathe 5s ease-in-out infinite alternate; }
+.ws-ring { left: 50%; top: 30%; width: 220px; height: 220px; margin: -110px 0 0 -110px; z-index: 1; animation: ws-spin 40s linear infinite; }
+.ws-ring i { position: absolute; left: 50%; top: 0; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #fde68a; box-shadow: 0 0 8px #fde68a; transform-origin: 2px 110px; transform: rotate(calc(var(--k) * 36deg)); }
+.ws-orbs { inset: 0; z-index: 2; }
+.ws-orbs i { position: absolute; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 45%, transparent 72%); box-shadow: 0 0 24px var(--c); animation: ws-float 7s ease-in-out infinite alternate; }
+.ws-orbs .o0 { left: 10%; top: 26%; } .ws-orbs .o1 { left: 30%; top: 12%; animation-delay: -2s; }
+.ws-orbs .o2 { left: 54%; top: 30%; animation-delay: -4s; } .ws-orbs .o3 { left: 76%; top: 14%; animation-delay: -1s; width: 40px; height: 40px; }
+.ws-orbs .o4 { left: 86%; top: 40%; animation-delay: -3s; } .ws-orbs .o5 { left: 20%; top: 46%; animation-delay: -5s; width: 22px; height: 22px; }
+.ws-orbs .o6 { left: 66%; top: 50%; animation-delay: -6s; width: 22px; height: 22px; }
+@keyframes ws-float { to { transform: translate3d(8px, -16px, 0); } }
+.ws-mihoyo .ws-lane.near { top: 62%; }
+
+/* Supercell — a bright meadow with trophies, gems and crowns */
+.ws-supercell .ws-sky { background: linear-gradient(180deg, #1d4ed8 0%, #3b82f6 45%, #93c5fd 100%); }
+.ws-supercell .ws-clouds i { background: rgba(255, 255, 255, 0.8); filter: blur(10px); }
+.ws-hills { left: 0; right: 0; bottom: 18%; width: 100%; height: 40%; z-index: 1; }
+.ws-toy { flex: none; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; margin-right: 10px; box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.22), 0 10px 20px -10px rgba(0, 0, 0, 0.5); animation: ws-bob 3s ease-in-out infinite alternate; }
+.ws-toy svg { width: 30px; height: 30px; fill: rgba(255, 255, 255, 0.25); stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.ws-toy.t0 { background: linear-gradient(160deg, #fde047, #ca8a04); }
+.ws-toy.t1 { background: linear-gradient(160deg, #c084fc, #7e22ce); animation-delay: -1s; }
+.ws-toy.t2 { background: linear-gradient(160deg, #facc15, #a16207); animation-delay: -2s; }
+.ws-supercell .ws-lane.mid { top: 16%; }
+.ws-supercell .ws-lane.near { top: 46%; }
+
+@keyframes ws-breathe { to { opacity: 0.6; transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .ws *, .ws { animation: none !important; } }
+
+/* =====================================================================
+   Home storefront
+   ===================================================================== */
+.front {
+  position: relative; overflow: hidden; isolation: isolate; margin-top: 10px; padding: 20px 18px 18px; border-radius: 26px;
+  background: #0c0c10; color: #f3f3f4; box-shadow: 0 30px 60px -36px rgba(12, 10, 30, 0.9);
+}
+[data-theme="dark"] .front { background: #141419; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.front-glow { position: absolute; z-index: -1; right: -30%; top: -40%; width: 110%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(124, 92, 255, 0.55), rgba(124, 92, 255, 0.12) 55%, transparent); animation: ws-breathe 8s ease-in-out infinite alternate; }
+.front::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px); background-size: 28px 28px; -webkit-mask-image: linear-gradient(180deg, #000, transparent 70%); mask-image: linear-gradient(180deg, #000, transparent 70%); }
+.front-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.front-top .kicker { color: #a9a8b3; margin-top: 6px; }
+.front-holi { margin: -8px -6px -26px 0; }
+.front-title { margin-top: 4px; font-family: var(--display); font-size: clamp(36px, 11vw, 54px); font-weight: 800; letter-spacing: -0.055em; line-height: 0.92; }
+.front-title em { font-style: normal; background: linear-gradient(90deg, #c9bcff, #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.front-lead { margin-top: 12px; font-size: 14px; line-height: 1.45; color: #a9a8b3; max-width: 34ch; }
+.front-stats { display: flex; margin-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.front-stats span { flex: 1; display: grid; gap: 2px; padding-top: 10px; font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #8d8c97; }
+.front-stats span + span { padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.front-stats b { font-size: 16px; font-weight: 600; color: #fff; letter-spacing: -0.03em; text-transform: none; }
+.front .finder { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); }
+.front .finder svg { stroke: #fff; }
+.front .finder-q { color: #8d8c97; }
+.front .finder-hint { color: #fff; }
+.front .finder-key { background: var(--accent); color: #fff; }
+.front .recent-q { margin-right: 0; padding-right: 0; }
+.front .recent-q .kicker { color: #8d8c97; }
+.front .chip { color: #f3f3f4; border-color: rgba(255, 255, 255, 0.2); }
+
+/* The week's hit: one lot, large, cover on top and the facts under a rule */
+.feature { display: grid; width: 100%; text-align: left; border-radius: 20px; overflow: hidden; background: var(--card); border: 1px solid var(--line); transition: transform 0.25s var(--ease); }
+.feature:active { transform: scale(0.985); }
+.feature.sk { height: 360px; }
+.feature-cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; }
+.feature-cover img { width: 100%; height: 100%; object-fit: cover; }
+.feature-mark { font-family: var(--display); font-weight: 800; font-size: 120px; letter-spacing: -0.08em; color: rgba(255, 255, 255, 0.28); }
+.feature-copy { display: grid; gap: 6px; padding: 16px; }
+.feature-copy > b { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.05; }
+.feature-sub { font-size: 13px; color: var(--muted); }
+.feature-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.feature-price { font-family: var(--mono); font-size: 22px; font-weight: 600; letter-spacing: -0.05em; }
+.feature-go { font-family: var(--display); font-weight: 600; font-size: 14px; color: var(--accent-ink); }
+
+/* Selections: text tabs and a numbered list */
+.picks { display: flex; gap: 18px; margin: -2px 0 6px; }
+.picks button { position: relative; min-height: 36px; font-family: var(--display); font-size: 16px; font-weight: 600; letter-spacing: -0.02em; color: var(--faint); transition: color 0.25s; }
+.picks button.on { color: var(--ink); }
+.picks button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px; background: var(--accent); animation: pick-in 0.35s var(--ease); }
+@keyframes pick-in { from { transform: scaleX(0); } }
+.ranked { list-style: none; margin: 0; padding: 0; }
+.ranked li { border-bottom: 1px solid var(--line); animation: hm-rise 0.45s var(--ease) backwards; }
+.ranked li:nth-child(2) { animation-delay: 0.04s; } .ranked li:nth-child(3) { animation-delay: 0.08s; } .ranked li:nth-child(4) { animation-delay: 0.12s; } .ranked li:nth-child(5) { animation-delay: 0.16s; }
+.rk { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; text-align: left; transition: background-color 0.2s; }
+.rk:active { background: var(--soft); }
+.rk-no { width: 22px; flex: none; font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--accent); }
+.rk-t { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.rk-t b { font-family: var(--display); font-size: 15px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-t span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-price { font-family: var(--mono); font-size: 14px; font-weight: 600; letter-spacing: -0.04em; }
+.sk-row { height: 68px; display: flex; align-items: center; }
+
+/* The door into the worlds */
+.door { position: relative; display: flex; align-items: flex-end; width: 100%; min-height: 200px; padding: 16px; border-radius: 22px; overflow: hidden; isolation: isolate; color: #fff; text-align: left; background: #07080c; }
+.door-world { position: absolute; inset: 0; z-index: -1; animation: hm-fade 0.9s var(--ease) both; }
+.door-copy { flex: 1; display: grid; gap: 4px; }
+.door-copy .kicker { color: rgba(255, 255, 255, 0.72); }
+.door-copy b { font-family: var(--display); font-size: 28px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; }
+.door-copy > span:last-child { font-size: 13px; color: rgba(255, 255, 255, 0.78); }
+.door-go { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 17px; }
+
+.topup-card { background: linear-gradient(135deg, #7c5cff, #5b3df0); }
+.price-pill { background: var(--accent); }
+
+/* Copy over a living world: a calm floor under the text so labels in the
+   scene never collide with the title. */
+.door { min-height: 220px; }
+.door::after, .acc-pick .hub-art::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 74%; z-index: 6; pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 6, 10, 0) 0%, rgba(6, 6, 10, 0.8) 50%, rgba(6, 6, 10, 0.96) 100%);
+}
+.door::after { z-index: -1; }
+.door .ws-lane.tags, .acc-pick .ws-lane.tags { opacity: 0.5; }
+.cat-hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 78%; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 6, 10, 0) 0%, rgba(6, 6, 10, 0.82) 52%, rgba(6, 6, 10, 0.96) 100%); }
+.cat-hero .ws-lane.tags { opacity: 0.45; }

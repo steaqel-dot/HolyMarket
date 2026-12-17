@@ -21,11 +21,11 @@ export const SMM_GLYPH: Record<SmmPlatform, string> = {
   pinterest: "P", web: "🌐",
 };
 export const SMM_COLOR: Record<SmmPlatform, [string, string]> = {
-  telegram: ["#3aa9f5", "#1d7fd8"], instagram: ["#f7a541", "#d62f8a"], tiktok: ["#22d3ee", "#f43f5e"], youtube: ["#ff5a4e", "#c4121a"],
+  telegram: ["#3aa9f5", "#1d7fd8"], instagram: ["#8b5cf6", "#d62f8a"], tiktok: ["#22d3ee", "#f43f5e"], youtube: ["#ef4444", "#991b1b"],
   facebook: ["#4f8cff", "#1b4fd1"], x: ["#5b5b66", "#18181c"], threads: ["#6b6b74", "#202024"], vk: ["#4a90f0", "#2560c9"],
   max: ["#8b7bff", "#4b33e0"], whatsapp: ["#3ddc84", "#139c55"], twitch: ["#a970ff", "#6b2fd6"], kick: ["#6cf04a", "#2fae14"],
-  spotify: ["#40e07a", "#14a045"], soundcloud: ["#ff9a3c", "#ff5500"], rutube: ["#3d5bff", "#101a5c"], linkedin: ["#3b9ae6", "#0a5fae"],
-  reddit: ["#ff7a3d", "#e04400"], pinterest: ["#f0475b", "#b3102a"], web: ["#7dd3fc", "#2563eb"],
+  spotify: ["#40e07a", "#14a045"], soundcloud: ["#52525b", "#18181b"], rutube: ["#3d5bff", "#101a5c"], linkedin: ["#3b9ae6", "#0a5fae"],
+  reddit: ["#3f3f46", "#111113"], pinterest: ["#f0475b", "#b3102a"], web: ["#7dd3fc", "#2563eb"],
 };
 export const SMM_HINT: Record<SmmPlatform, string> = {
   telegram: "https://t.me/канал или @канал",

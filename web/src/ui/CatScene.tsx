@@ -224,15 +224,15 @@ function Rank({ name, c1, c2 }: { name: string; c1: string; c2: string }) {
 
 // ------------------------------------------------------------ scenes
 type Scene = { bg: string; glow: string; motion?: "drift" | "tilt" | "chat" | "orbit" | "fall" | "bob"; back: ReactNode[]; mid: ReactNode[]; front: ReactNode[] };
-const COVER = ["linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#7c2d12,#fb923c)", "linear-gradient(160deg,#14532d,#4ade80)", "linear-gradient(160deg,#4c1d95,#c084fc)", "linear-gradient(160deg,#7f1d1d,#f87171)", "linear-gradient(160deg,#0f766e,#5eead4)"];
-const RARITY: [string, string][] = [["Легендарный", "linear-gradient(160deg,#b45309,#fbbf24)"], ["Эпический", "linear-gradient(160deg,#6b21a8,#c084fc)"], ["Редкий", "linear-gradient(160deg,#1e40af,#60a5fa)"], ["Необычный", "linear-gradient(160deg,#166534,#4ade80)"]];
+const COVER = ["linear-gradient(160deg,#1e3a8a,#60a5fa)", "linear-gradient(160deg,#4c1d95,#a78bfa)", "linear-gradient(160deg,#14532d,#4ade80)", "linear-gradient(160deg,#4c1d95,#c084fc)", "linear-gradient(160deg,#7f1d1d,#f87171)", "linear-gradient(160deg,#0f766e,#5eead4)"];
+const RARITY: [string, string][] = [["Легендарный", "linear-gradient(160deg,#854d0e,#fde047)"], ["Эпический", "linear-gradient(160deg,#6b21a8,#c084fc)"], ["Редкий", "linear-gradient(160deg,#1e40af,#60a5fa)"], ["Необычный", "linear-gradient(160deg,#166534,#4ade80)"]];
 
 const library = (bg: string, glow: string, titles: string[]): Scene => ({
   bg, glow, motion: "tilt",
   back: range(8).map((i) => <Icon key={i} d={pick([D.pad, D.trophy, D.star], i)} bg="rgba(255,255,255,.1)" size={30} />),
   mid: titles.map((t, i) => <Cover key={t} title={t} bg={pick(COVER, i)} />),
   front: [
-    <Chip key="a"><Icon d={D.trophy} bg="#f59e0b" size={22} />Достижения</Chip>,
+    <Chip key="a"><Icon d={D.trophy} bg="#eab308" size={22} />Достижения</Chip>,
     <Chip key="b"><Icon d={D.medal} bg="#0ea5e9" size={22} />Уровень 42</Chip>,
     <Chip key="c"><Icon d={D.star} bg="#8b5cf6" size={22} />Редкое</Chip>,
     <Chip key="d"><Icon d={D.pad} bg="#10b981" size={22} />1 240 часов</Chip>,
@@ -246,7 +246,7 @@ const SCENES: Record<string, Scene> = {
     mid: range(8).map((i) => <Bubble key={i} out={i % 2 === 1} w={pick([96, 128, 84, 112], i)} tick={i % 2 === 1} />),
     front: [
       <Chip key="a" tone="linear-gradient(90deg,#7c3aed,#ec4899)"><Icon d={D.star} bg="rgba(255,255,255,.25)" size={22} />Premium</Chip>,
-      <Chip key="b"><Icon d={D.star} bg="#f59e0b" size={22} />Stars 2 500</Chip>,
+      <Chip key="b"><Icon d={D.star} bg="#eab308" size={22} />Stars 2 500</Chip>,
       <Chip key="c"><Icon d={D.check} bg="#0ea5e9" size={22} />Аккаунт 2016</Chip>,
       <Chip key="d"><Icon d={D.shield} bg="#10b981" size={22} />2FA</Chip>,
       <Chip key="e"><Icon d={D.chat} bg="#2563eb" size={22} />Канал 10k</Chip>,
@@ -255,7 +255,7 @@ const SCENES: Record<string, Scene> = {
   riot: {
     bg: "radial-gradient(120% 90% at 85% 10%, #fb7185 0%, #be123c 40%, #1a0508 100%)", glow: "#ff4655", motion: "tilt",
     back: range(8).map((i) => <Icon key={i} d={pick([D.cross, D.sword, D.bolt], i)} bg="rgba(255,255,255,.14)" size={32} />),
-    mid: [["Radiant", "#fde68a", "#f59e0b"], ["Immortal", "#fda4af", "#be123c"], ["Ascendant", "#6ee7b7", "#059669"], ["Diamond", "#c4b5fd", "#7c3aed"], ["Platinum", "#a5f3fc", "#0891b2"], ["Gold", "#fde047", "#ca8a04"]].map(([n, a, b]) => <Rank key={n} name={n} c1={a} c2={b} />),
+    mid: [["Radiant", "#fde68a", "#eab308"], ["Immortal", "#fda4af", "#be123c"], ["Ascendant", "#6ee7b7", "#059669"], ["Diamond", "#c4b5fd", "#7c3aed"], ["Platinum", "#a5f3fc", "#0891b2"], ["Gold", "#fde047", "#ca8a04"]].map(([n, a, b]) => <Rank key={n} name={n} c1={a} c2={b} />),
     front: [
       <Chip key="a" tone="rgba(255,70,85,.35)"><Icon d={D.cross} bg="#ff4655" size={22} />ACE</Chip>,
       <Chip key="b">VP 5 350</Chip>,
@@ -270,7 +270,7 @@ const SCENES: Record<string, Scene> = {
     ["Fortnite", "Rocket League", "Fall Guys", "Alan Wake 2", "Hogwarts Legacy"]),
   battlenet: library("radial-gradient(120% 90% at 80% 0%, #0ea5e9 0%, #0c4a6e 50%, #05101a 100%)", "#38bdf8",
     ["Overwatch 2", "Diablo IV", "WoW", "Hearthstone", "CoD"]),
-  ea: library("radial-gradient(120% 90% at 80% 0%, #f97316 0%, #7f1d1d 55%, #120505 100%)", "#fb923c",
+  ea: library("radial-gradient(120% 90% at 80% 0%, #8b5cf6 0%, #7f1d1d 55%, #120505 100%)", "#a78bfa",
     ["EA FC", "Apex", "Battlefield", "The Sims 4", "NFS"]),
   uplay: library("radial-gradient(120% 90% at 80% 0%, #6366f1 0%, #1e1b4b 55%, #07061a 100%)", "#818cf8",
     ["Rainbow Six", "Far Cry", "Assassin's Creed", "The Crew", "Anno"]),
@@ -280,19 +280,19 @@ const SCENES: Record<string, Scene> = {
     bg: "radial-gradient(120% 90% at 80% 0%, #a855f7 0%, #4c1d95 50%, #0d0620 100%)", glow: "#c084fc", motion: "fall",
     back: range(8).map((i) => <Icon key={i} d={pick([D.bolt, D.storm], i)} bg="rgba(253,224,71,.16)" size={30} />),
     mid: range(8).map((i) => <Rarity key={i} name={RARITY[i % 4][0]} bg={RARITY[i % 4][1]} d={pick([D.star, D.gem, D.bolt, D.crown], i)} />),
-    front: [<Chip key="a"><Icon d={D.gem} bg="#3b82f6" size={22} />V-Bucks 13 500</Chip>, <Chip key="b"><Icon d={D.star} bg="#a855f7" size={22} />Боевой пропуск</Chip>, <Chip key="c"><Icon d={D.crate} bg="#f59e0b" size={22} />120 скинов</Chip>, <Chip key="d">Уровень 210</Chip>],
+    front: [<Chip key="a"><Icon d={D.gem} bg="#3b82f6" size={22} />V-Bucks 13 500</Chip>, <Chip key="b"><Icon d={D.star} bg="#a855f7" size={22} />Боевой пропуск</Chip>, <Chip key="c"><Icon d={D.crate} bg="#eab308" size={22} />120 скинов</Chip>, <Chip key="d">Уровень 210</Chip>],
   },
   mihoyo: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #fbbf24 0%, #92400e 50%, #140a02 100%)", glow: "#fde68a", motion: "orbit",
+    bg: "radial-gradient(120% 90% at 80% 0%, #fde047 0%, #713f12 50%, #140a02 100%)", glow: "#fde68a", motion: "orbit",
     back: range(10).map((i) => <Icon key={i} d={D.star} bg="rgba(255,255,255,.12)" size={26} />),
-    mid: range(7).map((i) => <Orb key={i} c={pick(["#f87171", "#60a5fa", "#a3e635", "#c084fc", "#67e8f9", "#fbbf24", "#f0abfc"], i)} size={i % 2 ? 48 : 40} />),
-    front: [<Chip key="a"><Icon d={D.star} bg="#f59e0b" size={22} />5★ ×12</Chip>, <Chip key="b">AR 60</Chip>, <Chip key="c">Star Rail · 70</Chip>, <Chip key="d">ZZZ · S-ранг</Chip>],
+    mid: range(7).map((i) => <Orb key={i} c={pick(["#f87171", "#60a5fa", "#a3e635", "#c084fc", "#67e8f9", "#fde047", "#f0abfc"], i)} size={i % 2 ? 48 : 40} />),
+    front: [<Chip key="a"><Icon d={D.star} bg="#eab308" size={22} />5★ ×12</Chip>, <Chip key="b">AR 60</Chip>, <Chip key="c">Star Rail · 70</Chip>, <Chip key="d">ZZZ · S-ранг</Chip>],
   },
   supercell: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #f59e0b 0%, #1d4ed8 45%, #050d24 100%)", glow: "#fde68a", motion: "bob",
+    bg: "radial-gradient(120% 90% at 80% 0%, #eab308 0%, #1d4ed8 45%, #050d24 100%)", glow: "#fde68a", motion: "bob",
     back: range(8).map((i) => <Icon key={i} d={pick([D.gem, D.crown], i)} bg="rgba(255,255,255,.14)" size={30} />),
-    mid: range(8).map((i) => <Icon key={i} d={pick([D.trophy, D.crown, D.gem, D.shield], i)} bg={pick(["linear-gradient(160deg,#f59e0b,#b45309)", "linear-gradient(160deg,#facc15,#a16207)", "linear-gradient(160deg,#c084fc,#7e22ce)", "linear-gradient(160deg,#60a5fa,#1d4ed8)"], i)} size={52} />),
-    front: [<Chip key="a"><Icon d={D.trophy} bg="#f59e0b" size={22} />35 000</Chip>, <Chip key="b"><Icon d={D.crown} bg="#eab308" size={22} />Король 14</Chip>, <Chip key="c"><Icon d={D.gem} bg="#a855f7" size={22} />Гемы 2 400</Chip>, <Chip key="d">Ратуша 16</Chip>],
+    mid: range(8).map((i) => <Icon key={i} d={pick([D.trophy, D.crown, D.gem, D.shield], i)} bg={pick(["linear-gradient(160deg,#eab308,#854d0e)", "linear-gradient(160deg,#facc15,#a16207)", "linear-gradient(160deg,#c084fc,#7e22ce)", "linear-gradient(160deg,#60a5fa,#1d4ed8)"], i)} size={52} />),
+    front: [<Chip key="a"><Icon d={D.trophy} bg="#eab308" size={22} />35 000</Chip>, <Chip key="b"><Icon d={D.crown} bg="#eab308" size={22} />Король 14</Chip>, <Chip key="c"><Icon d={D.gem} bg="#a855f7" size={22} />Гемы 2 400</Chip>, <Chip key="d">Ратуша 16</Chip>],
   },
   roblox: {
     bg: "radial-gradient(120% 90% at 80% 0%, #94a3b8 0%, #334155 50%, #0b1120 100%)", glow: "#e2e8f0", motion: "bob",
@@ -313,7 +313,7 @@ const SCENES: Record<string, Scene> = {
     front: [<Chip key="a">Премиум-танки</Chip>, <Chip key="b">Золото 25 000</Chip>, <Chip key="c">X уровень</Chip>, <Chip key="d">Медали</Chip>],
   },
   "wot-blitz": {
-    bg: "radial-gradient(120% 90% at 80% 0%, #f59e0b 0%, #57340b 50%, #0f0803 100%)", glow: "#fcd34d",
+    bg: "radial-gradient(120% 90% at 80% 0%, #eab308 0%, #57340b 50%, #0f0803 100%)", glow: "#fcd34d",
     back: range(6).map((i) => <Icon key={i} d={D.medal} bg="rgba(255,255,255,.12)" size={30} />),
     mid: range(6).map((i) => <Tank key={i} color={pick(["#ca8a04", "#57534e", "#4d7c0f"], i)} />),
     front: [<Chip key="a">Blitz · X уровень</Chip>, <Chip key="b">Золото</Chip>, <Chip key="c">Коллекционные</Chip>],
@@ -325,9 +325,9 @@ const SCENES: Record<string, Scene> = {
     front: [<Chip key="a">Edge of Darkness</Chip>, <Chip key="b">Рубли 30 млн</Chip>, <Chip key="c">Уровень 52</Chip>],
   },
   warface: {
-    bg: "radial-gradient(120% 90% at 80% 0%, #f97316 0%, #44403c 50%, #0c0a09 100%)", glow: "#fdba74", motion: "tilt",
+    bg: "radial-gradient(120% 90% at 80% 0%, #8b5cf6 0%, #44403c 50%, #0c0a09 100%)", glow: "#c4b5fd", motion: "tilt",
     back: range(8).map((i) => <Icon key={i} d={D.cross} bg="rgba(255,255,255,.12)" size={30} />),
-    mid: range(8).map((i) => <Icon key={i} d={pick([D.cross, D.shield, D.ammo, D.medal], i)} bg={pick(["#9a3412", "#57534e", "#3f3f46", "#78350f"], i)} size={50} label={pick(["Штурмовик", "Медик", "Инженер", "Снайпер"], i)} />),
+    mid: range(8).map((i) => <Icon key={i} d={pick([D.cross, D.shield, D.ammo, D.medal], i)} bg={pick(["#5b21b6", "#57534e", "#3f3f46", "#78350f"], i)} size={50} label={pick(["Штурмовик", "Медик", "Инженер", "Снайпер"], i)} />),
     front: [<Chip key="a">Донат-оружие</Chip>, <Chip key="b">Кредиты</Chip>, <Chip key="c">Ранг 90</Chip>],
   },
   discord: {
@@ -349,10 +349,10 @@ const SCENES: Record<string, Scene> = {
     front: [<Chip key="a"><Icon d={D.star} bg="#10b981" size={22} />Plus</Chip>, <Chip key="b"><Icon d={D.bolt} bg="#0ea5e9" size={22} />Pro</Chip>, <Chip key="c"><Icon d={D.check} bg="#22c55e" size={22} />Автопродление</Chip>],
   },
   gifts: {
-    bg: "radial-gradient(120% 90% at 85% 0%, #f59e0b 0%, #9a3412 50%, #1a0b05 100%)", glow: "#fcd34d", motion: "tilt",
+    bg: "radial-gradient(120% 90% at 85% 0%, #eab308 0%, #5b21b6 50%, #1a0b05 100%)", glow: "#fcd34d", motion: "tilt",
     back: range(8).map((i) => <Icon key={i} d={pick([D.gem, D.star], i)} bg="rgba(255,255,255,.12)" size={30} />),
     mid: range(8).map((i) => <Chip key={i} tone="rgba(255,255,255,.16)">{pick(["Музыка · 12 мес", "Кино · 3 мес", "Premium", "Семейная", "Годовая"], i)}</Chip>),
-    front: [<Chip key="a"><Icon d={D.check} bg="#f59e0b" size={22} />Оплачено</Chip>, <Chip key="b"><Icon d={D.star} bg="#ea580c" size={22} />Подписка</Chip>],
+    front: [<Chip key="a"><Icon d={D.check} bg="#eab308" size={22} />Оплачено</Chip>, <Chip key="b"><Icon d={D.star} bg="#7c3aed" size={22} />Подписка</Chip>],
   },
   vpn: {
     bg: "radial-gradient(120% 90% at 80% 0%, #14b8a6 0%, #134e4a 50%, #031312 100%)", glow: "#5eead4", motion: "drift",
@@ -361,7 +361,7 @@ const SCENES: Record<string, Scene> = {
     front: [<Chip key="a"><Icon d={D.shield} bg="#14b8a6" size={22} />Защищено</Chip>, <Chip key="b"><Icon d={D.bolt} bg="#0ea5e9" size={22} />Без лимита</Chip>],
   },
   instagram: {
-    bg: "radial-gradient(110% 90% at 90% 0%, #f59e0b 0%, transparent 50%), radial-gradient(120% 100% at 0% 100%, #7c3aed 0%, transparent 60%), linear-gradient(160deg, #be185d, #3b0764)", glow: "#f9a8d4", motion: "drift",
+    bg: "radial-gradient(110% 90% at 90% 0%, #eab308 0%, transparent 50%), radial-gradient(120% 100% at 0% 100%, #7c3aed 0%, transparent 60%), linear-gradient(160deg, #be185d, #3b0764)", glow: "#f9a8d4", motion: "drift",
     back: range(8).map((i) => <Icon key={i} d={pick([D.star, D.gem], i)} bg="rgba(255,255,255,.14)" size={30} />),
     mid: range(8).map((i) => <Chip key={i} tone="rgba(255,255,255,.16)">{pick(["Подписчики 25K", "Публикации 340", "Старый аккаунт", "Родная почта"], i)}</Chip>),
     front: [<Chip key="a"><Icon d={D.check} bg="#db2777" size={22} />С номером</Chip>, <Chip key="b"><Icon d={D.shield} bg="#7c3aed" size={22} />2FA</Chip>],

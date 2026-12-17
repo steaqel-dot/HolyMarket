@@ -5,7 +5,7 @@ import { gradientOf } from "../format";
 import { inputToUsd, unitLabel, useMoney } from "../money";
 import { haptic } from "../tg";
 import { CatImg, Notice, Sheet } from "../ui/kit";
-import { CatScene } from "../ui/CatScene";
+import { WorldScene } from "../ui/WorldScene";
 import { LotCard, LotSkeletons } from "../ui/LotCard";
 
 type Filters = Record<string, string>; // flat: pmin, pmax, games, <id>_min, <id>_max, <toggleId>
@@ -93,7 +93,7 @@ export function Catalog({ nav, active, initial, initialQ }: { nav: Nav; active: 
     <div className="catalog">
       <div className="band">
         <div className="cat-hero">
-          <div className="world-layer"><CatScene slug={cat} /></div>
+          <div className="world-layer"><WorldScene slug={cat} /></div>
           <div className="cat-hero-copy">
             <span className="kicker">Аккаунты{total ? ` · ${total.toLocaleString("ru-RU")} лотов` : ""}</span>
             <h1>{category?.title ?? ""}</h1>
