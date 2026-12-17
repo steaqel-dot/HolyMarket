@@ -1,14 +1,14 @@
 /* =====================================================================
    HolyMarket — Premium Commerce × Editorial × Tech.
-   Warm paper surfaces, graphite slabs, one restrained orange.
+   White (or black) surfaces, graphite slabs, one restrained orange.
    Display: Inter Tight · Text: Inter · Labels and numbers: JetBrains Mono.
    This layer loads after styles.css and redefines its tokens and the shared
    components; screen-specific art (scenes, conveyors) keeps its own rules.
    ===================================================================== */
 :root, :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #f2f1ee;
-  --paper-2: #e9e7e2;
+  --paper: #ffffff;
+  --paper-2: #f2f2f4;
   --card: #ffffff;
   --graphite: #141518;
   --graphite-2: #1d1e22;
@@ -17,9 +17,9 @@
   --bg: var(--paper);
   --bg-2: var(--card);
   --surface: var(--card);
-  --surface-2: #fbfaf8;
-  --surface-3: #e6e4df;
-  --sheet: #fbfaf8;
+  --surface-2: #f8f8f9;
+  --surface-3: #e8e8eb;
+  --sheet: #ffffff;
   --ink: #121316;
   --muted: #6c6c72;
   --faint: #a2a1a6;
@@ -49,6 +49,40 @@
   --display: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --lift: 0 1px 2px rgba(18, 19, 22, 0.04), 0 8px 24px -12px rgba(18, 19, 22, 0.16);
+  --solid: var(--graphite);
+  --on-solid: #ffffff;
+}
+
+/* Black theme: chosen in Профиль → Настройки. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b0b0d;
+  --paper-2: #1a1a1e;
+  --card: #141417;
+  --graphite: #1c1c20;
+  --graphite-2: #242428;
+  --graphite-3: #2e2e33;
+  --bg: var(--paper);
+  --bg-2: var(--card);
+  --surface: var(--card);
+  --surface-2: #1b1b1f;
+  --surface-3: #2a2a2f;
+  --sheet: #141417;
+  --ink: #f3f3f4;
+  --muted: #9b9ba2;
+  --faint: #5e5e66;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.18);
+  --soft: rgba(255, 255, 255, 0.06);
+  --accent-ink: #ff7a45;
+  --accent-soft: rgba(255, 90, 31, 0.16);
+  --btn-bg: #f3f3f4;
+  --btn-fg: #0b0b0d;
+  --solid: #f3f3f4;
+  --on-solid: #0b0b0d;
+  --glass: var(--card);
+  --glass-line: var(--line);
+  --pos: #3ccf7c;
 }
 
 /* Graphite zone: any block can switch the palette for its children. */
@@ -72,7 +106,7 @@ body::before, body::after { content: none !important; animation: none !important
 :focus-visible { outline-color: var(--accent); }
 
 /* ---------- type */
-.kicker, .eyebrow, h2, .hit-kicker, legend, .idx, .lot-cat, .poster-rank, .ct-kick, .ci-no, .ci-tag {
+.kicker, .eyebrow, h2, .hit-kicker, legend, .idx, .lot-cat, .poster-rank, .ct-kick {
   font-family: var(--mono); font-feature-settings: "zero" 0;
 }
 .kicker, .eyebrow {
@@ -107,7 +141,7 @@ h3 { font-family: var(--display); letter-spacing: -0.02em; }
   background: var(--card); border: 1px solid var(--line); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
   padding: 5px 5px 5px 13px; font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: -0.02em;
 }
-.balance .plus { width: 26px; height: 26px; border-radius: 50%; background: var(--graphite); color: #fff; font-size: 15px; font-family: var(--font); }
+.balance .plus { width: 26px; height: 26px; border-radius: 50%; background: var(--solid); color: var(--on-solid); font-size: 15px; font-family: var(--font); }
 .avatar { background: var(--graphite); color: #fff; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--line-2); }
 
 .tabs {
@@ -142,9 +176,9 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .chip, :root[data-theme="light"] .chip {
   background: transparent; border: 1px solid var(--line-2); color: var(--ink); min-height: 34px; padding: 0 14px; font-size: 13.5px; backdrop-filter: none;
 }
-.chip.on { background: var(--graphite); color: #fff; border-color: var(--graphite); }
+.chip.on, :root[data-theme] .chip.on { background: var(--solid); color: var(--on-solid); border-color: var(--solid); }
 .tool { background: var(--card); border-color: var(--line); }
-.tool.on { background: var(--graphite); color: #fff; border-color: var(--graphite); }
+.tool.on { background: var(--solid); color: var(--on-solid); border-color: var(--solid); }
 .segment { background: var(--paper-2); border: 0; border-radius: 12px; padding: 3px; }
 .segment button { border-radius: 9px; }
 .segment button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(18, 19, 22, 0.08), 0 4px 10px -4px rgba(18, 19, 22, 0.15); }
@@ -176,7 +210,8 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .alert.info { background: var(--paper-2); border-color: transparent; }
 
 /* skeletons: warm shimmer */
-.sk { background: linear-gradient(90deg, var(--paper-2) 0%, #f7f6f3 45%, var(--paper-2) 90%) 0 0 / 220% 100%; border-radius: 6px; }
+.sk { background: linear-gradient(90deg, var(--paper-2) 0%, var(--surface-2) 45%, var(--paper-2) 90%) 0 0 / 220% 100%; border-radius: 6px; }
+[data-theme="dark"] .sk { background: linear-gradient(90deg, #18181b 0%, #232327 45%, #18181b 90%) 0 0 / 220% 100%; }
 .slab .sk { background: linear-gradient(90deg, #232428 0%, #2e2f34 45%, #232428 90%) 0 0 / 220% 100%; }
 
 /* ---------- empty / error states with Holi */
@@ -221,7 +256,7 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .finder svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .finder-q { flex: 1; font-size: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .finder-hint { display: inline-block; color: var(--ink); font-weight: 500; animation: hm-rise 0.5s var(--ease) both; }
-.finder-key { flex: none; height: 44px; padding: 0 16px; display: grid; place-items: center; border-radius: 11px; background: var(--graphite); color: #fff; font-family: var(--display); font-weight: 600; font-size: 14px; }
+.finder-key { flex: none; height: 44px; padding: 0 16px; display: grid; place-items: center; border-radius: 11px; background: var(--solid); color: var(--on-solid); font-family: var(--display); font-weight: 600; font-size: 14px; }
 .recent-q { display: flex; align-items: center; gap: 8px; margin-top: 12px; margin-right: calc(-1 * max(18px, env(safe-area-inset-right))); padding-right: 18px; }
 .recent-q .kicker { flex: none; margin-right: 4px; }
 
@@ -249,7 +284,7 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .sect-head .link { white-space: nowrap; }
 .shelf-head h2 { font-size: 22px; text-transform: none; color: var(--ink); }
 
-/* platforms: a mosaic of three, then a typographic index */
+/* platforms: a mosaic of three */
 .cat-mosaic { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-rows: 150px 150px; gap: 8px; }
 .cat-tile {
   position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-align: left;
@@ -268,17 +303,6 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 .cat-tile.big .ct-copy b { font-size: 32px; }
 .ct-go { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.18); font-size: 15px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
-.cat-index { list-style: none; margin: 12px 0 0; padding: 0; }
-.cat-index li { border-bottom: 1px solid var(--line); }
-.cat-index button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; text-align: left; transition: padding 0.3s var(--ease), background-color 0.2s; }
-.cat-index button:active { background: var(--soft); padding-left: 6px; }
-.ci-no { width: 22px; font-size: 11px; color: var(--faint); }
-.ci-mark .mark { border-radius: 9px; }
-.cat-index b { flex: 1; font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
-.ci-tag { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.ci-go { color: var(--faint); transition: transform 0.25s var(--ease), color 0.2s; }
-.cat-index button:active .ci-go { color: var(--accent); transform: translateX(3px); }
-
 /* popular: tall covers with rank numbers */
 .posters { gap: 12px; padding-top: 2px; }
 .poster { flex: 0 0 150px; }
@@ -289,28 +313,6 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
   font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--ink); letter-spacing: -0.03em;
 }
 .poster b { margin-top: 2px; font-family: var(--display); font-size: 14px; font-weight: 600; }
-
-/* services: a full-bleed graphite slab */
-.slab { margin-top: 44px; padding: 30px 0 18px; background: var(--graphite); }
-.slab .sect-head { border-bottom-color: rgba(255, 255, 255, 0.85); }
-.slab-lead { color: var(--muted); font-size: 14px; margin: -2px 0 8px; max-width: 34ch; }
-.svc-list { display: grid; }
-.svc-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; text-align: left; border-bottom: 1px solid var(--line); color: var(--ink); }
-.svc-row:last-child { border-bottom: 0; }
-.svc-row:active { opacity: 0.7; }
-.svc-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--graphite-3); color: #fff; font-weight: 800; font-size: 15px; }
-.svc-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.svc-ic.stars svg, .svc-ic.premium svg { fill: currentColor; stroke: none; }
-.svc-ic.accounts, .svc-ic.smm { color: var(--accent); }
-.svc-ic.stars { color: #ffc53d; }
-.svc-ic.premium { color: #b39dff; }
-.svc-ic.numbers { color: #6fc3ff; }
-.svc-ic.usernames { color: #ff8ab8; }
-.svc-ic.gifts { color: #ffc53d; }
-.svc-t { flex: 1; display: grid; gap: 2px; }
-.svc-t b { font-family: var(--display); font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
-.svc-t span { font-size: 13px; color: var(--muted); }
-.svc-go { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-2); color: var(--ink); font-size: 14px; }
 
 /* recently viewed */
 .viewed { display: flex; gap: 8px; padding-bottom: 2px; }
@@ -374,7 +376,7 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
    Item page
    ===================================================================== */
 .art-hero { padding-top: calc(54px + 170px); }
-.art-hero::after { background: linear-gradient(180deg, transparent 30%, rgba(242, 241, 238, 0.85) 78%, var(--paper) 97%); }
+.art-hero::after { background: linear-gradient(180deg, transparent 30%, color-mix(in srgb, var(--paper) 85%, transparent) 78%, var(--paper) 97%); }
 .art-hero .eyebrow, :root[data-theme="light"] .art-hero .eyebrow { color: var(--muted); text-shadow: none; }
 .item-head { gap: 8px; }
 .item-head h1 { font-size: clamp(28px, 7.6vw, 38px); line-height: 1.02; font-weight: 700; }
@@ -430,7 +432,7 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
 /* motion */
 @media (prefers-reduced-motion: no-preference) {
   main > section { animation: screen-in 0.36s var(--ease); }
-  .cat-tile, .svc-row, .cat-index li { animation: rise 0.6s var(--ease) backwards; }
+  .cat-tile { animation: rise 0.6s var(--ease) backwards; }
   .cat-tile:nth-child(2) { animation-delay: 0.05s; } .cat-tile:nth-child(3) { animation-delay: 0.1s; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -447,3 +449,17 @@ input:focus { background: var(--card); border-color: var(--ink); box-shadow: 0 0
   border-radius: 14px; background: var(--card); border: 1px solid var(--line-2); color: var(--muted); font-size: 16px; text-align: left;
 }
 .hub-search svg { position: static; transform: none; width: 19px; height: 19px; flex: none; fill: var(--ink); stroke: none; }
+
+/* Profile switches (currency, theme) */
+.cur, :root[data-theme] .cur { background: var(--paper-2); border: 0; }
+.cur button.on { background: var(--solid); color: var(--on-solid); }
+
+/* Black theme: details that sit on graphite in white mode get an edge instead */
+[data-theme="dark"] .tabs { background: rgba(24, 24, 27, 0.94); border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.8); }
+[data-theme="dark"] .wallet, [data-theme="dark"] .seller, [data-theme="dark"] .buybar, [data-theme="dark"] .toast { border: 1px solid var(--line); }
+[data-theme="dark"] .hit.live { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+[data-theme="dark"] .logo { background: #f3f3f4; color: #0b0b0d; }
+[data-theme="dark"] .avatar { background: #2a2a2f; }
+[data-theme="dark"] .lot-badge { background: rgba(11, 11, 13, 0.75); color: #f3f3f4; }
+[data-theme="dark"] .wallet .btn.ghost { border-color: rgba(255, 255, 255, 0.24); }
+[data-theme="dark"] .btn.ghost { color: var(--ink); }

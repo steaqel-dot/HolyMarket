@@ -6,11 +6,6 @@ import { money } from "../money";
 import { haptic } from "../tg";
 import { Mark } from "../ui/kit";
 import { lotBg } from "../categoryBg";
-import { RENT_MARK, RENT_SUB, rentMeta, type RentMeta } from "../rent";
-import { smmMeta } from "../smm";
-import { fragMeta, type FragMeta } from "../stars";
-import { PremiumIcon, StarIcon } from "./Stars";
-import { Icon, ICONS } from "../ui/parts";
 import { HitArt } from "../ui/HitArt";
 import { Holi } from "../ui/HoliLazy";
 import { categoryBg } from "../categoryBg";
@@ -22,8 +17,6 @@ const HIT_PLATFORMS = 6;
 const HIT_EVERY = 6000;
 type HitData = { items: ListItem[] | null; min: number | null; err: string | null };
 const EMPTY: HitData = { items: null, min: null, err: null };
-
-const RENT_TITLE: Record<string, string> = { numbers: "Анонимные номера", usernames: "Юзернеймы", gifts: "Подарки" };
 
 export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const cats = nav.meta?.categories ?? [];
@@ -86,15 +79,6 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const swipe = useRef<number | null>(null);
   const swiped = useRef(false);
 
-  const [rent, setRent] = useState<RentMeta | null>(null);
-  useEffect(() => { if (active) rentMeta().then(setRent).catch(() => {}); }, [active]);
-  const rentCats = rent?.available ? rent.categories.filter((c) => c.enabled) : [];
-  const [smmOn, setSmmOn] = useState(false);
-  useEffect(() => { if (active) smmMeta().then((m) => setSmmOn(m.enabled || !!nav.me?.isAdmin)).catch(() => {}); }, [active, nav.me?.isAdmin]);
-
-  const [frag, setFrag] = useState<FragMeta | null>(null);
-  useEffect(() => { if (active) fragMeta().then(setFrag).catch(() => {}); }, [active]);
-
   const open = (slug: string) => { haptic("light"); nav.push({ name: "catalog", cat: slug }); };
   const openItem = (id: number) => { haptic("light"); nav.push({ name: "item", id }); };
   useMediaVersion();
@@ -109,7 +93,6 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
   const hello = hour < 5 ? "Доброй ночи" : hour < 12 ? "Доброе утро" : hour < 18 ? "Добрый день" : "Добрый вечер";
   const mood: Emotion = hour < 6 ? "sleepy" : hour < 11 ? "neutral" : "curious";
   const big = cats.slice(0, 3);
-  const rest = cats.slice(3);
   let n = 0;
   const no = () => String(++n).padStart(2, "0");
 
@@ -176,21 +159,6 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
           <div className="cat-mosaic">
             {big.map((c, i) => <CatTile key={c.slug} slug={c.slug} title={c.title} mark={c.mark} min={data[c.slug]?.min ?? null} big={i === 0} onOpen={() => open(c.slug)} />)}
           </div>
-          {rest.length > 0 && (
-            <ol className="cat-index">
-              {rest.map((c, i) => (
-                <li key={c.slug}>
-                  <button onClick={() => open(c.slug)}>
-                    <span className="ci-no">{String(i + 4).padStart(2, "0")}</span>
-                    <span className="ci-mark"><Mark mark={c.mark} cat={c.slug} size={34} /></span>
-                    <b>{c.title}</b>
-                    <span className="ci-tag">{c.group === "social" ? "соцсеть" : "игры"}</span>
-                    <span className="ci-go" aria-hidden="true">→</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )}
         </section>
       )}
 
@@ -205,50 +173,6 @@ export function Home({ nav, active }: { nav: Nav; active: boolean }) {
           </div>
         </section>
       )}
-
-      <section className="slab">
-        <div className="band">
-          <div className="sect-head"><span className="idx">{no()}</span><h2>{rentCats.length ? "Сервисы и аренда" : "Сервисы"}</h2></div>
-          <p className="slab-lead">Всё, что нужно для Telegram и игр, — в одном балансе.</p>
-          <div className="svc-list">
-            {first && (
-              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "accounts" }); }}>
-                <span className="svc-ic accounts"><Icon d={ICONS.game} /></span>
-                <span className="svc-t"><b>Аккаунты</b><span>{cats.length} платформ · гарантия</span></span>
-                <span className="svc-go" aria-hidden="true">→</span>
-              </button>
-            )}
-            {rentCats.map((c) => (
-              <button key={c.slug} className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "rent", cat: c.slug }); }}>
-                <span className={`svc-ic ${c.slug}`}>{RENT_MARK[c.slug]}</span>
-                <span className="svc-t"><b>{RENT_TITLE[c.slug] ?? c.title}</b><span>{RENT_SUB[c.slug]}</span></span>
-                <span className="svc-go" aria-hidden="true">→</span>
-              </button>
-            ))}
-            {frag?.available && frag.stars.enabled && (
-              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "stars" }); }}>
-                <span className="svc-ic stars" aria-hidden="true"><StarIcon /></span>
-                <span className="svc-t"><b>Telegram Stars</b><span>От {frag.stars.min} звёзд · на любой аккаунт</span></span>
-                <span className="svc-go" aria-hidden="true">→</span>
-              </button>
-            )}
-            {frag?.available && frag.premium.enabled && frag.premium.periods.length > 0 && (
-              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "stars", kind: "premium" }); }}>
-                <span className="svc-ic premium" aria-hidden="true"><PremiumIcon /></span>
-                <span className="svc-t"><b>Telegram Premium</b><span>Подарок на {frag.premium.periods.map((p) => p.months).join(", ")} мес.</span></span>
-                <span className="svc-go" aria-hidden="true">→</span>
-              </button>
-            )}
-            {smmOn && (
-              <button className="svc-row" onClick={() => { haptic("light"); nav.push({ name: "smm" }); }}>
-                <span className="svc-ic smm" aria-hidden="true"><Icon d={ICONS.trend} /></span>
-                <span className="svc-t"><b>Накрутка</b><span>Подписчики, просмотры и лайки</span></span>
-                <span className="svc-go" aria-hidden="true">→</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
 
       {viewed.length > 0 && (
         <section className="sect">

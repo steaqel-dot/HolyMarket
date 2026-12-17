@@ -44,15 +44,30 @@ export function openLink(url: string) {
   else window.open(url, "_blank", "noopener");
 }
 
+// Colour theme: white by default, black on request (Профиль → Настройки).
+export type Theme = "light" | "dark";
+const THEME_KEY = "hm.theme";
+const themeSubs = new Set<() => void>();
+export function getTheme(): Theme {
+  try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; } catch { return "light"; }
+}
+function applyTheme() {
+  const t = getTheme();
+  document.documentElement.dataset.theme = t;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+  try { wa?.setHeaderColor?.(bg); wa?.setBackgroundColor?.(bg); } catch { /* older clients */ }
+}
+export function setTheme(t: Theme) {
+  try { localStorage.setItem(THEME_KEY, t); } catch { /* private mode */ }
+  applyTheme();
+  themeSubs.forEach((f) => f());
+}
+export function subscribeTheme(f: () => void) { themeSubs.add(f); return () => { themeSubs.delete(f); }; }
+
 export function setupTheme() {
-  const apply = () => {
-    // The store is always light, on a white background.
-    document.documentElement.dataset.theme = "light";
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-    try { wa?.setHeaderColor?.(bg); wa?.setBackgroundColor?.(bg); } catch { /* older clients */ }
-  };
-  apply();
-  wa?.onEvent("themeChanged", apply);
+  applyTheme();
+  wa?.onEvent("themeChanged", applyTheme);
   wa?.ready();
   wa?.expand();
   try { wa?.disableVerticalSwipes?.(); } catch { /* not supported */ }

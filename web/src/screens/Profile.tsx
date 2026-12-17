@@ -1,16 +1,17 @@
 // Profile: who you are, balance, history links and display settings.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Nav } from "../App";
 import { api, ApiError } from "../api";
 import { dateTime } from "../format";
 import { money, setCurrency, useMoney } from "../money";
-import { haptic } from "../tg";
+import { getTheme, haptic, setTheme, subscribeTheme } from "../tg";
 import { Notice, Rows } from "../ui/kit";
 import { AnimatedMoney, Avatar, Icon, ICONS } from "../ui/parts";
 
 export function Profile({ nav, active }: { nav: Nav; active: boolean }) {
   const me = nav.me;
   const { currency, tonUsd } = useMoney();
+  const theme = useSyncExternalStore(subscribeTheme, getTheme);
   useEffect(() => { if (active) nav.refreshMe(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = [me?.firstName].filter(Boolean).join(" ") || (me?.username ? `@${me.username}` : "Покупатель");
   const go = (fn: () => void) => () => { haptic("light"); fn(); };
@@ -52,6 +53,14 @@ export function Profile({ nav, active }: { nav: Nav; active: boolean }) {
             <div className="cur" role="radiogroup" aria-label="Валюта">
               <button role="radio" aria-checked={currency === "usd"} className={currency === "usd" ? "on" : ""} onClick={() => { haptic("select"); setCurrency("usd"); }}>USD</button>
               <button role="radio" aria-checked={currency === "gram"} className={currency === "gram" ? "on" : ""} disabled={!tonUsd} onClick={() => { haptic("select"); setCurrency("gram"); }}>Gram</button>
+            </div>
+          </div>
+          <div className="group-row">
+            <span className="gi"><Icon d={ICONS.moon} /></span>
+            <span className="gt"><b>Тема</b><span className="small muted">Белая или чёрная</span></span>
+            <div className="cur" role="radiogroup" aria-label="Тема">
+              <button role="radio" aria-checked={theme === "light"} className={theme === "light" ? "on" : ""} onClick={() => { haptic("select"); setTheme("light"); }}>Белая</button>
+              <button role="radio" aria-checked={theme === "dark"} className={theme === "dark" ? "on" : ""} onClick={() => { haptic("select"); setTheme("dark"); }}>Чёрная</button>
             </div>
           </div>
           {me?.isAdmin && <Row icon={ICONS.shield} title="Управление магазином" sub="Заказы, платежи, наценка" onClick={go(() => nav.tab({ name: "admin" }))} />}
